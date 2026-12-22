@@ -3,6 +3,7 @@
 // The paths `leylined` finds without help from its launch agent, whose ProgramArguments cannot
 // expand `~` or name the bundle's directory: the bundle's decoders and the log file.
 
+import EngineCore
 import Foundation
 @testable import LeylineServer
 import XCTest
@@ -33,7 +34,7 @@ final class DaemonPathsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: contents) }
         let helpers = contents + "/Helpers"
         try FileManager.default.createDirectory(atPath: helpers, withIntermediateDirectories: true)
-        let program = helpers + "/leydec-bundled"
+        let program = helpers + "/leydec-bundled" + OSProcess.executableSuffix
         try FileManager.default.copyItem(atPath: fakeDecoderPath(), toPath: program)
         let path = decoderSearchPath(configured: [], executablePath: helpers + "/leylined")
         try FileManager.default.createDirectory(atPath: contents + "/Resources/decoders",
@@ -51,7 +52,7 @@ final class DaemonPathsTests: XCTestCase {
     /// `leylined` reached through a link looks beside the file it links to.
     func testCurrentExecutablePathIsResolved() throws {
         let path = try XCTUnwrap(currentExecutablePath())
-        XCTAssertTrue(path.hasPrefix("/"), path)
+        XCTAssertTrue(OSProcess.isAbsolute(path), path)
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: path), path)
         XCTAssertEqual(URL(fileURLWithPath: path).resolvingSymlinksInPath().path, path)
     }
@@ -65,20 +66,24 @@ final class DaemonPathsTests: XCTestCase {
         XCTAssertEqual(expandingTilde("relative.log", home: "/Users/a"), "relative.log")
     }
 
+    private func append(_ text: String, to fd: Int32) -> Bool {
+        Array(text.utf8).withUnsafeBytes { OSFile.writeAll(fd, $0) }
+    }
+
     /// `--log-file` creates the directory, and each start appends to what earlier runs wrote.
     func testLogFileIsCreatedWithItsDirectoryAndAppendedTo() throws {
         let root = try makeTempDir("logfile")
         defer { try? FileManager.default.removeItem(atPath: root) }
         let log = root + "/Logs/Leyline/leylined.log"
         // A spare descriptor stands in for standard output and error, which the test runner keeps.
-        let spare = dup(STDERR_FILENO)
+        let spare = dup(2)
         XCTAssertGreaterThanOrEqual(spare, 0)
-        defer { close(spare) }
+        defer { OSFile.close(spare) }
 
         try appendOutput(toLogFile: log, descriptors: [spare])
-        XCTAssertEqual(write(spare, "first run\n", 10), 10)
+        XCTAssertTrue(append("first run\n", to: spare))
         try appendOutput(toLogFile: log, descriptors: [spare])
-        XCTAssertEqual(write(spare, "second run\n", 11), 11)
+        XCTAssertTrue(append("second run\n", to: spare))
 
         XCTAssertEqual(try String(contentsOfFile: log, encoding: .utf8), "first run\nsecond run\n")
     }
@@ -88,8 +93,8 @@ final class DaemonPathsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: root) }
         // A file where the log's directory should be.
         FileManager.default.createFile(atPath: root + "/Logs", contents: Data())
-        let spare = dup(STDERR_FILENO)
-        defer { close(spare) }
+        let spare = dup(2)
+        defer { OSFile.close(spare) }
         XCTAssertThrowsError(try appendOutput(toLogFile: root + "/Logs/leylined.log", descriptors: [spare])) { error in
             XCTAssertTrue(String(describing: error).contains(root + "/Logs/leylined.log"), "\(error)")
         }

@@ -5,6 +5,9 @@
 
 import EngineCore
 import Foundation
+#if os(Windows)
+import WinSDK
+#endif
 
 struct Options {
     var seconds = 10.0
@@ -36,6 +39,12 @@ func usage() -> Never {
 }
 
 func cpuSeconds() -> (user: Double, system: Double) {
+    #if os(Windows)
+    var created = FILETIME(), exited = FILETIME(), kernel = FILETIME(), user = FILETIME()
+    GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)
+    func seconds(_ t: FILETIME) -> Double { Double(UInt64(t.dwHighDateTime) << 32 | UInt64(t.dwLowDateTime)) / 1e7 }
+    return (seconds(user), seconds(kernel))
+    #else
     var ru = rusage()
     #if os(Linux)
     getrusage(RUSAGE_SELF.rawValue, &ru)
@@ -45,6 +54,7 @@ func cpuSeconds() -> (user: Double, system: Double) {
     let u = Double(ru.ru_utime.tv_sec) + Double(ru.ru_utime.tv_usec) / 1e6
     let s = Double(ru.ru_stime.tv_sec) + Double(ru.ru_stime.tv_usec) / 1e6
     return (u, s)
+    #endif
 }
 
 /// Runs the measurement and prints the report; returns whether the S2 threshold was met.

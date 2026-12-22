@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // System audio output. `CoreAudioSink` is the product (AVAudioEngine + AVAudioSourceNode pulling
-// from an SPSC `FloatRing`); on platforms without AVFoundation `SinkFactory.systemAudio` throws
-// PLATFORM_UNSUPPORTED so the control plane still compiles and runs.
+// from an SPSC `FloatRing`) and `WaveOutSink` its Windows twin; anywhere else
+// `SinkFactory.systemAudio` throws PLATFORM_UNSUPPORTED so the control plane still compiles and runs.
 
 import Foundation
 import Synchronization
@@ -11,6 +11,12 @@ import Synchronization
 /// engine refuses to attach one to a raw-IQ channel and refuses to switch a channel to raw IQ while
 /// one is attached, so the cf32 channelized stream never reaches a PCM-only `write`.
 package protocol PCMOnlyAudioSink: AudioSink {}
+
+/// A sink that reaches a speaker, whose volume a client can set.
+package protocol SystemAudioOutput: AudioSink, AnyObject {
+    /// Output volume 0...1.
+    var volume: Double { get set }
+}
 
 /// Builds platform audio sinks.
 package enum SinkFactory {
@@ -26,14 +32,17 @@ package enum SinkFactory {
     }
 
     /// A sink that plays mono float32 audio at `rate` on the default (or `deviceUID`) output device,
-    /// or discards it when the daemon was started with `--no-audio`.
-    /// - Throws: `PLATFORM_UNSUPPORTED` where AVFoundation is unavailable; `DEVICE_IO` if the engine fails to start.
-    package static func systemAudio(rate: UInt32, volume: Double, deviceUID: String?) throws -> any AudioSink {
-        if isSilenced { return SilentAudioSink() }
+    /// or discards it when the daemon was started with `--no-audio`. A sink rebuilt at a new audio
+    /// rate passes the `id` clients hold.
+    /// - Throws: `PLATFORM_UNSUPPORTED` where there is no system audio; `DEVICE_IO` if the output fails to start.
+    package static func systemAudio(id: SinkID = SinkID(), rate: UInt32, volume: Double, deviceUID: String?) throws -> any AudioSink {
+        if isSilenced { return SilentAudioSink(id: id) }
         #if canImport(AVFoundation)
-        return try CoreAudioSink(rate: rate, volume: volume, deviceUID: deviceUID)
+        return try CoreAudioSink(id: id, rate: rate, volume: volume, deviceUID: deviceUID)
+        #elseif os(Windows)
+        return try WaveOutSink(id: id, rate: rate, volume: volume, deviceUID: deviceUID)
         #else
-        _ = (rate, volume, deviceUID)
+        _ = (id, rate, volume, deviceUID)
         throw EngineError.platformUnsupported("system audio")
         #endif
     }
@@ -57,7 +66,7 @@ private final class UnderrunCounter: Sendable {
 /// Plays a channel's audio through CoreAudio. `write` pushes into a `FloatRing` (never blocks);
 /// the render callback drains it and fills with zeros on underrun.
 /// Unchecked Sendable: `write` touches only the SPSC ring; the audio engine is set up in init and stopped in `closeSink`.
-package final class CoreAudioSink: PCMOnlyAudioSink, @unchecked Sendable {
+package final class CoreAudioSink: PCMOnlyAudioSink, SystemAudioOutput, @unchecked Sendable {
     package let id: SinkID
     package let rate: UInt32
     private let ring: FloatRing

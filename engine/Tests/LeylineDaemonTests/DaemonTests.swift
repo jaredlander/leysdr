@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import TestSupport
 @testable import EngineCore
 import Foundation
 import GRPCCore
@@ -27,7 +28,7 @@ final class DaemonTests: XCTestCase {
             XCTAssertTrue(state.channels.isEmpty)
             XCTAssertTrue(state.sinks.isEmpty)
             XCTAssertEqual(state.daemon.version, testDaemonVersion)
-            XCTAssertEqual(state.daemon.pid, Int64(getpid()))
+            XCTAssertEqual(state.daemon.pid, Int64(OSProcess.id))
             XCTAssertEqual(state.daemon.socketPath, c.socketPath)
             XCTAssertGreaterThan(state.daemon.startedAtNs, 1_600_000_000_000_000_000)
             XCTAssertEqual(state.daemon.recordingsCapBytes, 20 << 30)  // the harness's default cap

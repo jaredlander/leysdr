@@ -7,18 +7,13 @@ import TestSupport
 import Synchronization
 import XCTest
 @testable import EngineCore
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 
 /// Polls `cond` every 5 ms until true or `timeout` elapses.
 func waitUntil(timeout: TimeInterval = 5, _ cond: () -> Bool) -> Bool {
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
         if cond() { return true }
-        usleep(5000)
+        pause(microseconds: 5000)
     }
     return cond()
 }
@@ -127,7 +122,7 @@ final class RTLTCPDeviceTests: XCTestCase {
         await assertCode("INVALID_ARGUMENT") { try await dev.setFeature("direct_sampling", .integer(3)) }
         await assertCode("INVALID_ARGUMENT") { try await dev.setFeature("tuner", .text("x")) }
         await assertCode("INVALID_ARGUMENT") { try await dev.setFeature("nope", .flag(true)) }
-        usleep(50_000)
+        pause(microseconds: 50_000)
         XCTAssertEqual(server.commands.count, base + expected.count)
         await dev.close()
     }
@@ -160,7 +155,7 @@ final class RTLTCPDeviceTests: XCTestCase {
         }
         // Stopped: no more delivery, socket still alive (commands still reach the server).
         let after = sink.count
-        usleep(100_000)
+        pause(microseconds: 100_000)
         XCTAssertEqual(sink.count, after)
         XCTAssertEqual(dev.descriptor.state, .available)
         let base = server.commands.count
@@ -195,7 +190,7 @@ final class RTLTCPDeviceTests: XCTestCase {
         try await dev.startStreaming(captureID: CaptureID()) { _, _ in
             if finished.enteredOnce() { return }
             entered.signal()
-            usleep(300_000)
+            pause(microseconds: 300_000)
             finished.markDone()
         }
         XCTAssertEqual(entered.wait(timeout: .now() + 5), .success)
@@ -216,7 +211,7 @@ final class RTLTCPDeviceTests: XCTestCase {
         await dev.close()
         XCTAssertLessThan(Date().timeIntervalSince(t0), 2, "close must join promptly, not wait for a read timeout")
         let n = sink.count
-        usleep(50_000)
+        pause(microseconds: 50_000)
         XCTAssertEqual(sink.count, n)
         XCTAssertTrue(waitUntil { server.clientGone })
         await dev.close() // no-op
@@ -278,7 +273,7 @@ final class RTLTCPDeviceTests: XCTestCase {
         XCTAssertTrue(waitUntil { observed.states == [.disconnected] })
         XCTAssertEqual(dev.descriptor.state, .disconnected)
         let n = sink.count
-        usleep(50_000)
+        pause(microseconds: 50_000)
         XCTAssertEqual(sink.count, n)
         await dev.stopStreaming()
         await assertCode("DEVICE_DETACHED") { try await dev.startStreaming(captureID: CaptureID()) { _, _ in } }

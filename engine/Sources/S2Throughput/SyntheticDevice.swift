@@ -13,11 +13,15 @@ import Synchronization
 /// turn the pacing into a busy spin and charge the harness's own spinning to the CPU number the
 /// spike exists to measure.
 func sleepNanoseconds(_ ns: UInt64) {
+    #if os(Windows)
+    Thread.sleep(forTimeInterval: Double(ns) / 1e9)
+    #else
     var request = timespec(tv_sec: Int(ns / 1_000_000_000), tv_nsec: Int(ns % 1_000_000_000))
     var remaining = timespec()
     while nanosleep(&request, &remaining) == -1, errno == EINTR {
         request = remaining
     }
+    #endif
 }
 
 /// Synthetic 20 MSPS-class source: a −20 dBFS NFM carrier plus white noise, cycled from a

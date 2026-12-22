@@ -49,7 +49,7 @@ func fileSource(path: String, loop: Bool = false) -> Leyline_V1_AttachDeviceRequ
 
 /// A directory the caller owns for the life of one test.
 func withTempDir(_ body: (String) async throws -> Void) async throws {
-    let dir = NSTemporaryDirectory() + "leyline-remote-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+    let dir = testTemporaryDirectory() + "leyline-remote-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(atPath: dir) }
     try await body(dir)

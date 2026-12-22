@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import TestSupport
 import XCTest
 @testable import EngineCore
 
@@ -136,7 +137,7 @@ final class RingsTests: XCTestCase {
     func testBlockRingWaitWakesOnCommit() {
         let ring = BlockRing(slots: 4, blockCapacity: 16)
         let t = Thread {
-            usleep(20_000)
+            pause(microseconds: 20_000)
             let (_, idx) = ring.acquire()!
             ring.commit(index: idx, count: 16, time: self.time(0))
         }

@@ -3,6 +3,7 @@
 
 # SwiftPM / Xcode
 engine/.build/
+engine/.deps/
 swift/LeylineProto/.build/
 engine/Package.resolved.bak
 .swiftpm/

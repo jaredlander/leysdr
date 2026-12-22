@@ -13,11 +13,6 @@
 
 import EngineCore
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 import LeylineProto
 import Logging
 import SwiftProtobuf
@@ -156,11 +151,11 @@ actor Ledger {
             data.append(0x0a)
             try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
-            let fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o600)
-            guard fd >= 0 else { throw EngineError.internalError(String(cString: strerror(errno))) }
-            defer { close(fd) }
-            let wrote = data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
-            guard wrote == data.count else { throw EngineError.internalError(String(cString: strerror(errno))) }
+            let fd = OSFile.open(path, .append, ownerOnly: true)
+            guard fd >= 0 else { throw EngineError.internalError(OSFile.lastError) }
+            defer { OSFile.close(fd) }
+            let wrote = data.withUnsafeBytes { OSFile.write(fd, $0.baseAddress!, $0.count) }
+            guard wrote == data.count else { throw EngineError.internalError(OSFile.lastError) }
         } catch {
             log.error("cannot append to \(path): \(error)")
         }

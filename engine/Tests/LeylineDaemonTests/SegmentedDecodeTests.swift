@@ -602,9 +602,7 @@ final class SegmentedDecodeTests: XCTestCase {
             for d in [plugins, recordings] { try? FileManager.default.removeItem(atPath: d) }
         }
         // Dumps its environment into its own directory, then reads its input to the end.
-        let script = plugins + "/dump-env"
-        try "#!/bin/sh\nenv > plugin.env\ncat > /dev/null\n".write(toFile: script, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: script)
+        let script = try writeShellScript("#!/bin/sh\nenv > plugin.env\ncat > /dev/null\n", to: plugins + "/dump-env")
         try writeSegmentedPlugin(in: plugins, name: "free", executable: script)
         try writeSegmentedPlugin(in: plugins, name: "paid", executable: script, credentialProvider: "anthropic")
         setenv("LEYLINE_KEY_ON_STDIN", "1", 1)

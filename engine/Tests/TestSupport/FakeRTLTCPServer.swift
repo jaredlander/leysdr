@@ -6,20 +6,15 @@
 
 import EngineCore
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 
 /// Minimal fake rtl_tcp server: accepts one client, sends the 12-byte header, streams a running
 /// byte counter (`byte k == UInt8(k)`) and records every 5-byte command it receives.
 /// Unchecked Sendable: mutable state is read and written only under `lock`.
 package final class FakeRTLTCPServer: @unchecked Sendable {
     package let port: UInt16
-    private let listener: Int32
+    private let listener: TestSocket.Descriptor
     private let lock = NSLock()
-    private var client: Int32 = -1
+    private var client: TestSocket.Descriptor?
     private var _commands: [[UInt8]] = []
     private var _clientGone = false
     private var stopped = false
@@ -37,24 +32,9 @@ package final class FakeRTLTCPServer: @unchecked Sendable {
     package init(tuner: UInt32 = 5, gainCount: UInt32 = 29, port: UInt16 = 0) throws {
         self.tuner = tuner
         self.gainCount = gainCount
-        #if os(Linux)
-        listener = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
-        #else
-        listener = socket(AF_INET, SOCK_STREAM, 0)
-        #endif
-        var one: Int32 = 1
-        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, socklen_t(MemoryLayout<Int32>.size))
-        var addr = sockaddr_in()
-        addr.sin_family = sa_family_t(AF_INET)
-        addr.sin_port = port.bigEndian
-        addr.sin_addr.s_addr = UInt32(0x7f00_0001).bigEndian
-        let l = listener
-        let rc = withUnsafePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(l, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-        guard rc == 0, listen(l, 1) == 0 else { close(l); throw EngineError.deviceIO("fake server bind failed") }
-        var bound = sockaddr_in()
-        var len = socklen_t(MemoryLayout<sockaddr_in>.size)
-        withUnsafeMutablePointer(to: &bound) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { _ = getsockname(l, $0, &len) } }
-        self.port = UInt16(bigEndian: bound.sin_port)
+        guard let (listener, port) = TestSocket.listen(port: port) else { throw EngineError.deviceIO("fake server bind failed") }
+        self.listener = listener
+        self.port = port
         let t = Thread { [self] in self.acceptLoop() }
         acceptGroup.enter()
         t.start()
@@ -74,33 +54,30 @@ package final class FakeRTLTCPServer: @unchecked Sendable {
     /// Polled accept so `stop()` is noticed without closing the listener under this thread: a thread
     /// parked in accept() on a closed descriptor can be handed the next listener the process binds,
     /// and would then swallow a connection meant for it. Returns nil once the server is stopped.
-    private func waitForClient() -> Int32? {
+    private func waitForClient() -> TestSocket.Descriptor? {
         while true {
-            var pfd = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&pfd, 1, 50)
+            let accepted = TestSocket.accept(listener, milliseconds: 50)
             lock.lock(); let done = stopped; lock.unlock()
-            if done { return nil }
-            if ready <= 0 { continue }
-            let c = accept(listener, nil, nil)
-            if c >= 0 { return c }
-            if errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK { continue }
-            return nil
+            switch accepted {
+            case .client(let c):
+                guard done else { return c }
+                TestSocket.close(c)
+                return nil
+            case .nobody:
+                if done { return nil }
+            case .failed:
+                return nil
+            }
         }
     }
 
     private func acceptLoop() {
         defer { acceptGroup.leave() }
         guard let c = waitForClient() else { return }
-        #if !os(Linux)
-        // macOS raises SIGPIPE on a write to a closed peer (the device under test closes first
-        // in several cases); Linux gets the same effect from MSG_NOSIGNAL in `sendFlags`.
-        var one: Int32 = 1
-        setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
-        #endif
         lock.lock(); client = c; lock.unlock()
         var header: [UInt8] = [0x52, 0x54, 0x4c, 0x30]
         for v in [tuner, gainCount] { header += [UInt8(v >> 24), UInt8((v >> 16) & 0xff), UInt8((v >> 8) & 0xff), UInt8(v & 0xff)] }
-        header.withUnsafeBytes { _ = send(c, $0.baseAddress!, 12, sendFlags) }
+        header.withUnsafeBytes { _ = TestSocket.send(c, $0.baseAddress!, 12) }
         let sender = Thread { [self] in self.streamLoop(c) }
         senderGroup.enter()
         lock.lock(); senderRunning = true; lock.unlock()
@@ -110,8 +87,7 @@ package final class FakeRTLTCPServer: @unchecked Sendable {
         outer: while true {
             var filled = 0
             while filled < 5 {
-                let n = buf.withUnsafeMutableBytes { recv(c, $0.baseAddress! + filled, 5 - filled, 0) }
-                if n < 0, errno == EINTR { continue }
+                let n = buf.withUnsafeMutableBytes { TestSocket.receive(c, $0.baseAddress! + filled, 5 - filled) }
                 if n <= 0 { break outer }
                 filled += n
             }
@@ -120,25 +96,17 @@ package final class FakeRTLTCPServer: @unchecked Sendable {
         lock.lock(); _clientGone = true; lock.unlock()
     }
 
-    private var sendFlags: Int32 {
-        #if os(Linux)
-        return Int32(MSG_NOSIGNAL)
-        #else
-        return 0
-        #endif
-    }
-
     /// Streams `UInt8(k)` for k = 0, 1, 2, ... in 4096-byte chunks, ~4 MB/s, until the client is gone.
-    private func streamLoop(_ c: Int32) {
+    private func streamLoop(_ c: TestSocket.Descriptor) {
         defer { senderGroup.leave() }
         var chunk = [UInt8](repeating: 0, count: 4096)
         var k: UInt64 = 0
         while true {
             for i in 0..<4096 { chunk[i] = UInt8(truncatingIfNeeded: k &+ UInt64(i)) }
-            let n = chunk.withUnsafeBytes { send(c, $0.baseAddress!, 4096, sendFlags) }
+            let n = chunk.withUnsafeBytes { TestSocket.send(c, $0.baseAddress!, 4096) }
             if n <= 0 { return }
             k &+= UInt64(n)
-            usleep(1000)
+            pause(microseconds: 1000)
         }
     }
 
@@ -148,15 +116,15 @@ package final class FakeRTLTCPServer: @unchecked Sendable {
     package func closeClient() {
         lock.lock()
         let c = client
-        client = -1
+        client = nil
         let hadSender = senderRunning
         senderRunning = false
         lock.unlock()
-        guard c >= 0 else { return }
-        shutdown(c, Int32(SHUT_RDWR))
+        guard let c else { return }
+        TestSocket.shutdown(c)
         if hadSender { _ = senderGroup.wait(timeout: .now() + 2) }
         _ = acceptGroup.wait(timeout: .now() + 2)
-        close(c)
+        TestSocket.close(c)
     }
 
     package func stop() {
@@ -164,7 +132,7 @@ package final class FakeRTLTCPServer: @unchecked Sendable {
         guard !already else { return }
         closeClient()
         _ = acceptGroup.wait(timeout: .now() + 2) // the accept loop is out of the listener
-        close(listener)
+        TestSocket.close(listener)
     }
 
     deinit { stop() }

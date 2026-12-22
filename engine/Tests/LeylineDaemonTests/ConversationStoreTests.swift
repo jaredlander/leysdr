@@ -4,6 +4,7 @@
 // clock, a worker that leaves between turns, the files and their retention, a missing `ley`, and
 // the daemon's shutdown (docs/dev/engine-internals.md, "Assistant").
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
@@ -266,11 +267,11 @@ final class ConversationStoreTests: XCTestCase {
         XCTAssertEqual(first["start.transcript_path"], dir + "/data/conversations/\(id)/transcript.jsonl")
         clock.advance(by: .seconds(29 * 60))
         await store.stopIdleWorkers()
-        XCTAssertEqual(kill(pid, 0), 0, "29 minutes is not idle enough")
+        XCTAssertTrue(processExists(pid), "29 minutes is not idle enough")
         let idle = try await store.get(id)
         clock.advance(by: .seconds(60))
         await store.stopIdleWorkers()
-        XCTAssertNotEqual(kill(pid, 0), 0, "the worker has gone")
+        XCTAssertFalse(processExists(pid), "the worker has gone")
         let after = try await store.get(id)
         XCTAssertEqual(after, idle, "the conversation is as it was: IDLE, same seq")
         XCTAssertNotEqual(published.conversations.last?.state, .conversationEnded)
@@ -295,10 +296,8 @@ final class ConversationStoreTests: XCTestCase {
     func testAWorkerThatLeavesBetweenTurnsLeavesItsConversationIdle() async throws {
         let dir = try makeTempDir("conversations")
         defer { try? FileManager.default.removeItem(atPath: dir) }
-        let ley = dir + "/ley"
         // A worker that exits cleanly before any turn; what the daemon wrote waits in the pipe.
-        try "#!/bin/sh\nsleep 0.2\nexit 0\n".write(toFile: ley, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ley)
+        let ley = try writeShellScript("#!/bin/sh\nsleep 0.2\nexit 0\n", to: dir + "/ley")
         let published = Published()
         let store = try await makeStore(in: dir, scripts: [], ley: ley, published: published)
         let started = try await store.start(request(), by: client)
@@ -344,10 +343,8 @@ final class ConversationStoreTests: XCTestCase {
         XCTAssertTrue(now.contains(id))
         XCTAssertFalse(now.contains("conv_0100"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: dir + "/data/conversations/conv_0100"))
-        let attributes = try FileManager.default.attributesOfItem(atPath: dir + "/data/conversations/\(id)/conversation.json")
-        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
-        let dirAttributes = try FileManager.default.attributesOfItem(atPath: dir + "/data/conversations")
-        XCTAssertEqual((dirAttributes[.posixPermissions] as? NSNumber)?.intValue, 0o700)
+        try assertPrivate(dir + "/data/conversations/\(id)/conversation.json", mode: 0o600)
+        try assertPrivate(dir + "/data/conversations", mode: 0o700)
         await store.stopAll()
     }
 
@@ -415,7 +412,7 @@ final class ConversationStoreTests: XCTestCase {
         for n in 1...2 {
             let dump = await fakeWorkerDump(dir + "/dump.\(n)")
             let pid = try XCTUnwrap(dump?["pid"].flatMap { Int32($0) })
-            XCTAssertNotEqual(kill(pid, 0), 0, "worker \(n) has gone")
+            XCTAssertFalse(processExists(pid), "worker \(n) has gone")
         }
     }
 

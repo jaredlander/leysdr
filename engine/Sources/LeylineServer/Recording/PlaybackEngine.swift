@@ -168,7 +168,7 @@ typealias PlaybackSinkFactory = @Sendable (SinkID, UInt32, Double, String?) thro
 
 /// The daemon's own audio device, which is where a playback goes outside a test.
 let systemPlaybackSink: PlaybackSinkFactory = { id, rate, volume, deviceUID in
-    try makeSystemAudioSink(id: id, rate: rate, volume: volume, deviceUID: deviceUID)
+    try SinkFactory.systemAudio(id: id, rate: rate, volume: volume, deviceUID: deviceUID)
 }
 
 /// One playing recording: the file, the sink it is going to, and where it has reached.

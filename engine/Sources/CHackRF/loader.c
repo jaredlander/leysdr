@@ -2,8 +2,7 @@
 
 #include "shim.h"
 
-#include <dlfcn.h>
-#include <pthread.h>
+#include "leyline_dl.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -32,6 +31,13 @@ static void initialize_loader(void) {
         "/usr/local/opt/hackrf/lib/libhackrf.0.dylib",
         "libhackrf.0.dylib",
         "libhackrf.dylib",
+    };
+#elif defined(_WIN32)
+    // Beside leylined.exe first, which is where Windows looks first (leyline_dl.h).
+    static const char *candidates[] = {
+        "hackrf.dll",
+        "libhackrf.dll",
+        "libhackrf-0.dll",
     };
 #else
     static const char *candidates[] = {

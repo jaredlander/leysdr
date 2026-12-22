@@ -151,6 +151,49 @@ jobs:
         shell: bash
         run: go test $(go list ./... | grep -v /cmd/leyshots)
 
+  swift-windows:
+    name: engine on Windows
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # SwiftPM's checkouts go deeper than Windows' 260 characters.
+      - run: git config --system core.longpaths true
+      - uses: actions/checkout@v7
+      # Newer than the other jobs': the first release SwiftNIO supports on Windows.
+      - uses: ./.github/actions/setup-swift-windows
+        with:
+          version: "6.3.3"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: gRPC transport without TLS (docs/design/windows.md)
+        run: ./scripts/fetch-plaintext-transport.sh
+      - name: build
+        working-directory: engine
+        run: swift build --build-tests
+      - name: ley, the decoders and the fixtures
+        run: |
+          (cd go && go build -o bin/ ./cmd/...)
+          go/bin/leyfix generate --out fixtures --duration 1
+      - name: engine tests
+        working-directory: engine
+        run: swift test --skip-build --filter '^EngineCoreTests\.'
+      - name: daemon tests
+        if: success() || failure()
+        working-directory: engine
+        run: swift test --skip-build --filter '^LeylineDaemonTests\.'
+      - name: ley driving the Windows-built leylined
+        if: success() || failure()
+        run: |
+          daemon="$(cygpath -m "$(cd engine && swift build --show-bin-path)")/leylined.exe"
+          root="$(cygpath -m "$PWD")"
+          cd go && PATH="$PWD/bin:$PATH" LEYLINED_BIN="$daemon" LEY_BIN="$root/go/bin/ley.exe" LEYLINE_DECODERS="$root/decoders" \
+            go test -count=1 -v ./internal/e2e/...
+
   # CONTRIBUTING.md asks for a Developer Certificate of Origin sign-off on every commit.
   dco:
     name: commits are signed off (DCO)

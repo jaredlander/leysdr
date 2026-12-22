@@ -2,6 +2,9 @@
 
 // Daemon assembly and lifecycle (docs/dev/engine-internals.md "Daemon lifecycle").
 
+#if os(Windows)
+import CLeylineOS
+#endif
 import EngineCore
 import Foundation
 import GRPCCore
@@ -167,7 +170,7 @@ package final class Daemon: Sendable {
         self.config = config
         registry = DefaultDeviceRegistry(persistPath: config.registryPersistPath, pollIntervalMs: config.pollMs,
                                          enumerateHardware: config.enumerateHardware)
-        let info = DaemonInfo(version: config.version, pid: Int64(getpid()), startedAtNs: WallClock.realNowNs(), socketPath: config.socketPath,
+        let info = DaemonInfo(version: config.version, pid: Int64(OSProcess.id), startedAtNs: WallClock.realNowNs(), socketPath: config.socketPath,
                               recordingsCapBytes: config.recordingsCapBytes)
         remembered = RememberedDevices(path: config.devicesPath ?? RememberedDevices.pathBeside(socket: config.socketPath))
         store = SessionStore(registry: registry, info: info, presenceGraceNs: config.presenceGraceNs, remembered: remembered)
@@ -243,6 +246,15 @@ package final class Daemon: Sendable {
 
     /// Removes a stale socket file (nothing listening) or throws if a live daemon owns it.
     static func prepareSocket(path: String) throws {
+        #if os(Windows)
+        // Foundation cannot see a socket file on Windows, where it is a reparse point nothing can
+        // open, so a stale one is removed without asking whether it is there.
+        try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        if socketIsLive(path: path) {
+            throw EngineError(code: EngineError.Code.socketInUse, message: "another leylined is listening on \(path)", target: path)
+        }
+        OSFile.remove(path)
+        #else
         guard FileManager.default.fileExists(atPath: path) else {
             try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
             return
@@ -251,10 +263,14 @@ package final class Daemon: Sendable {
             throw EngineError(code: EngineError.Code.socketInUse, message: "another leylined is listening on \(path)", target: path)
         }
         try FileManager.default.removeItem(atPath: path)
+        #endif
     }
 
     /// True when a connect() to the UDS succeeds.
     static func socketIsLive(path: String) -> Bool {
+        #if os(Windows)
+        return leyos_unix_socket_is_live(path) == 1
+        #else
         // Glibc imports SOCK_STREAM as the `__socket_type` enum; Darwin as a plain Int32.
         #if os(Linux)
         let sockType = Int32(SOCK_STREAM.rawValue)
@@ -279,6 +295,7 @@ package final class Daemon: Sendable {
         return withUnsafePointer(to: &addr) { p in
             p.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, len) == 0 }
         }
+        #endif
     }
 
     /// Takes the socket's lock, prepares the socket, writes the pidfile, starts device polling and
@@ -294,7 +311,7 @@ package final class Daemon: Sendable {
         try Self.prepareSocket(path: config.socketPath)
         if let pid = config.pidfile {
             try FileManager.default.createDirectory(at: URL(fileURLWithPath: pid).deletingLastPathComponent(), withIntermediateDirectories: true)
-            try "\(getpid())\n".write(toFile: pid, atomically: true, encoding: .utf8)
+            try "\(OSProcess.id)\n".write(toFile: pid, atomically: true, encoding: .utf8)
         }
         await registry.start()
         // Retention at start, as the design doc says: a store over its cap or its age is trimmed
@@ -339,7 +356,7 @@ package final class Daemon: Sendable {
         // so the socket and pidfile wait for teardown to finish: while those paths exist a second
         // daemon treats this one as live instead of racing it for the radios.
         await teardown.wait()
-        try? FileManager.default.removeItem(atPath: config.socketPath)
+        OSFile.remove(config.socketPath)
         if let pid = config.pidfile { try? FileManager.default.removeItem(atPath: pid) }
         if let served { throw served }
     }

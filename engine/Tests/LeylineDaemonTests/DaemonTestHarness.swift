@@ -2,6 +2,7 @@
 
 // In-process daemon on a temp UDS, driven by the generated Swift client.
 
+import TestSupport
 import EngineCore
 import Foundation
 import GRPCCore
@@ -67,7 +68,7 @@ func withDaemon(dir: String? = nil, presenceGraceNs: UInt64 = 5_000_000_000, shu
     // Every logger the daemon makes goes through the capture's handler, so a test can read the log.
     _ = LogCapture.shared
     let caller = dir
-    let dir = caller ?? (NSTemporaryDirectory() + "leyline-test-\(getpid())-\(UInt32.random(in: 0...UInt32.max))")
+    let dir = caller ?? (testTemporaryDirectory() + "leyline-test-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))")
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     defer { if caller == nil { try? FileManager.default.removeItem(atPath: dir) } }
     let socket = dir + "/d.sock"
@@ -249,7 +250,7 @@ var productsDirectory: URL {
 
 /// The fake decoder SwiftPM builds from the `leyline-fake-decoder` executable target.
 func fakeDecoderPath() -> String {
-    productsDirectory.appendingPathComponent("leyline-fake-decoder").path
+    builtProgram("leyline-fake-decoder")
 }
 
 /// Writes a plugin directory: `<dir>/<name>/manifest.json` naming the fake decoder by absolute
@@ -295,9 +296,42 @@ func writeFakePlugin(in dir: String, name: String = "fake", executable: String? 
 
 /// A temp directory the caller owns for the length of one test.
 func makeTempDir(_ tag: String) throws -> String {
-    let dir = NSTemporaryDirectory() + "leyline-\(tag)-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+    let dir = testTemporaryDirectory() + "leyline-\(tag)-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
     try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
     return dir
+}
+
+/// The path of an executable the package builds, with forward slashes, so it can stand in JSON and
+/// shell text.
+func builtProgram(_ name: String) -> String {
+    let path = productsDirectory.appendingPathComponent(name).path + OSProcess.executableSuffix
+    return path.replacingOccurrences(of: "\\", with: "/")
+}
+
+/// Writes a shell script at `path` that can be started as a program, and answers what to start.
+/// Windows starts only .exe files, so there it is `path`.sh beside a launcher that runs it
+/// (`Sources/FakeScript`).
+@discardableResult
+func writeShellScript(_ text: String, to path: String) throws -> String {
+    #if os(Windows)
+    try text.write(toFile: path + ".sh", atomically: true, encoding: .utf8)
+    try FileManager.default.copyItem(atPath: builtProgram("leyline-fake-script"), toPath: path + ".exe")
+    return path + ".exe"
+    #else
+    try text.write(toFile: path, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+    return path
+    #endif
+}
+
+/// Asserts a file or directory has exactly the permission bits `mode`. Windows has an access list
+/// in their place, which a file under the user's profile inherits, so there it only has to exist.
+func assertPrivate(_ path: String, mode: Int, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) throws {
+    let attributes = try FileManager.default.attributesOfItem(atPath: path)
+    #if !os(Windows)
+    XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, mode, message, file: file, line: line)
+    #endif
+    XCTAssertFalse(attributes.isEmpty, message, file: file, line: line)
 }
 
 // MARK: Workers
@@ -317,9 +351,7 @@ func writeScriptedLey(in dir: String, _ body: String) throws -> String {
     \(body)
 
     """
-    try script.write(toFile: path, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
-    return path
+    return try writeShellScript(script, to: path)
 }
 
 /// A worker that answers every check with `outcome` and the message `message`.
@@ -333,7 +365,7 @@ func writeScriptedLey(in dir: String, outcome: String, message: String) throws -
 
 /// The scripted assistant worker SwiftPM builds from the `leyline-fake-worker` executable target.
 func fakeWorkerPath() -> String {
-    productsDirectory.appendingPathComponent("leyline-fake-worker").path
+    builtProgram("leyline-fake-worker")
 }
 
 /// Writes `<dir>/ley`, a wrapper that runs the fake worker for `ley worker assistant` and `ley
@@ -360,9 +392,7 @@ func writeFakeWorkerLey(in dir: String, scripts: [String]) throws -> String {
     FAKE_WORKER_SCRIPT="$script" FAKE_WORKER_DUMP="\(dir)/dump.$n" exec "\(fakeWorkerPath())" "$@"
 
     """
-    try wrapper.write(toFile: path, atomically: true, encoding: .utf8)
-    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
-    return path
+    return try writeShellScript(wrapper, to: path)
 }
 
 /// The fake worker's dump as `name -> value`, once it has been written (nil after `seconds`).

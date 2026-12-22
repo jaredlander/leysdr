@@ -4,6 +4,7 @@
 // recording writes, where a gated one cuts, what the Resources service hands back, and which
 // requests the daemon refuses before a radio is touched.
 
+import TestSupport
 import EngineCore
 import Foundation
 import GRPCCore
@@ -168,7 +169,7 @@ final class RecordingJobTests: XCTestCase {
     }
 
     func recordings() throws -> String {
-        let dir = NSTemporaryDirectory() + "leyline-recordings-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+        let dir = testTemporaryDirectory() + "leyline-recordings-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }

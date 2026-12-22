@@ -12,28 +12,26 @@ import XCTest
 final class CredentialStoreTests: XCTestCase {
     private let secret = "sk-test-SECRETMARKER9f3"
 
-    private func mode(_ path: String) throws -> Int {
-        let attributes = try FileManager.default.attributesOfItem(atPath: path)
-        return (attributes[.posixPermissions] as? NSNumber)?.intValue ?? -1
-    }
-
     func testTheKeyFileIsReadableOnlyByItsOwner() throws {
         let dir = try makeTempDir("secrets")
         defer { try? FileManager.default.removeItem(atPath: dir) }
         // The record store and the recordings create the data directory 0755 before any key.
         let data = dir + "/data"
-        try FileManager.default.createDirectory(atPath: data + "/secrets", withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o755])
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: data)
+        try FileManager.default.createDirectory(atPath: data + "/secrets", withIntermediateDirectories: true)
+        #if !os(Windows)
+        for made in [data, data + "/secrets"] {
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: made)
+        }
+        #endif
         let store = FileSecrets(inData: data)
         let path = data + "/secrets/credentials.json"
         try store.set(provider: "anthropic", secret: secret)
-        XCTAssertEqual(try mode(path), 0o600)
-        XCTAssertEqual(try mode(data + "/secrets"), 0o700, "the key's directory is the user's alone, whoever made it")
-        XCTAssertEqual(try mode(data), 0o755, "the data directory is left as the others made it")
+        try assertPrivate(path, mode: 0o600)
+        try assertPrivate(data + "/secrets", mode: 0o700, "the key's directory is the user's alone, whoever made it")
+        try assertPrivate(data, mode: 0o755, "the data directory is left as the others made it")
         // A rewrite keeps the mode: the new file is a new inode created 0600, not the old one.
         try store.set(provider: "openai", secret: "sk-other-0000")
-        XCTAssertEqual(try mode(path), 0o600)
+        try assertPrivate(path, mode: 0o600)
     }
 
     /// `LEYLINE_SECRETS=file` puts the keys in the data directory on every platform, which is what
@@ -133,7 +131,7 @@ final class CredentialStoreTests: XCTestCase {
         XCTAssertEqual(stored, secret)
         let listing = try await store.snapshot().jsonString()
         XCTAssertFalse(listing.contains("SECRETMARKER"), listing)
-        XCTAssertEqual(try mode(dir + "/ai.json"), 0o600, "the key list is the user's alone too")
+        try assertPrivate(dir + "/ai.json", mode: 0o600, "the key list is the user's alone too")
         let file = try String(contentsOfFile: dir + "/ai.json", encoding: .utf8)
         XCTAssertFalse(file.contains("SECRETMARKER"), "ai.json holds what a listing shows, never the key")
         XCTAssertEqual(CredentialStore.lastFour(of: "abcd"), "", "a secret of four shows none of itself")

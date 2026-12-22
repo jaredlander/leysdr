@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import TestSupport
 import CRTLSDR
 import Foundation
 import Synchronization
@@ -9,7 +10,7 @@ import XCTest
 /// Shared helpers: writes small synthetic IQ pairs into a scratch directory.
 enum DeviceFixtures {
     static func scratchDir() throws -> String {
-        let dir = NSTemporaryDirectory() + "leyline-devices-" + UUID().uuidString
+        let dir = testTemporaryDirectory() + "leyline-devices-" + UUID().uuidString
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -659,7 +660,7 @@ final class DevicesMalformedInputTests: XCTestCase {
     func testFIFOSamplesFileIsRejectedWithoutBlocking() throws {
         let dir = try DeviceFixtures.scratchDir()
         try IQSidecar(format: "cf32", sampleRate: 48_000, centerHz: 1).save(path: dir + "/fifo.json")
-        guard mkfifo(dir + "/fifo.cf32", 0o600) == 0 else { throw XCTSkip("mkfifo unavailable: \(errno)") }
+        guard makeFIFO(dir + "/fifo.cf32") else { throw XCTSkip("no FIFOs here") }
         let started = Date()
         XCTAssertThrowsError(try IQFileReader(path: dir + "/fifo.cf32")) {
             XCTAssertEqual(($0 as? EngineError)?.code, "INVALID_ARGUMENT")
@@ -673,7 +674,7 @@ final class DevicesMalformedInputTests: XCTestCase {
     func testFIFOSidecarIsRejectedWithoutBlocking() throws {
         let dir = try DeviceFixtures.scratchDir()
         try Data(repeating: 0, count: 64).write(to: URL(fileURLWithPath: dir + "/sc.cf32"))
-        guard mkfifo(dir + "/sc.json", 0o600) == 0 else { throw XCTSkip("mkfifo unavailable: \(errno)") }
+        guard makeFIFO(dir + "/sc.json") else { throw XCTSkip("no FIFOs here") }
         let started = Date()
         XCTAssertThrowsError(try IQSidecar.load(path: dir + "/sc.cf32")) {
             XCTAssertEqual(($0 as? EngineError)?.code, "INVALID_ARGUMENT")

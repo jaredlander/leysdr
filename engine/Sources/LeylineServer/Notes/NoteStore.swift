@@ -13,11 +13,6 @@ import EngineCore
 import Foundation
 import LeylineProto
 import Logging
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 
 actor NoteStore {
     /// The largest a note grows: an append that would take it past this is refused.
@@ -85,23 +80,13 @@ actor NoteStore {
                 "\(name) would grow past \(Self.maxNoteBytes / 1024) KiB, the most a note holds; start another note", target: name)
         }
         try ensureDirectory()
-        let fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o600)
+        let fd = OSFile.open(path, .append, ownerOnly: true)
         guard fd >= 0 else {
-            throw EngineError.internalError("cannot open \(path): \(String(cString: strerror(errno)))", target: name)
+            throw EngineError.internalError("cannot open \(path): \(OSFile.lastError)", target: name)
         }
-        defer { close(fd) }
-        let wrote = bytes.withUnsafeBytes { raw -> Bool in
-            var offset = 0
-            while offset < raw.count {
-                let n = write(fd, raw.baseAddress!.advanced(by: offset), raw.count - offset)
-                if n < 0, errno == EINTR { continue }
-                guard n > 0 else { return false }
-                offset += n
-            }
-            return true
-        }
-        guard wrote else {
-            throw EngineError.internalError("cannot write \(path): \(String(cString: strerror(errno)))", target: name)
+        defer { OSFile.close(fd) }
+        guard bytes.withUnsafeBytes({ OSFile.writeAll(fd, $0) }) else {
+            throw EngineError.internalError("cannot write \(path): \(OSFile.lastError)", target: name)
         }
         if existing == nil { log.info("started the note \(name)") }
         guard let note = note(name) else {

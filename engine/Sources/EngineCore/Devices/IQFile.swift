@@ -248,20 +248,23 @@ package enum IQFilePaths {
     ///   it exists but is not a regular file (a FIFO would block `open`, a directory cannot be read).
     @discardableResult
     static func requireRegularFile(_ path: String, what: String) throws -> UInt64 {
-        var st = stat()
-        guard stat(path, &st) == 0 else {
-            throw EngineError.deviceIO("cannot stat \(what): \(String(cString: strerror(errno)))", target: path)
+        switch OSFile.kind(of: path) {
+        case .regular(let size): return size
+        case .other: throw EngineError.invalidArgument("\(what) is not a regular file", target: path)
+        case .missing: throw EngineError.deviceIO("cannot stat \(what): \(OSFile.lastError)", target: path)
         }
-        guard (st.st_mode & S_IFMT) == S_IFREG else {
-            throw EngineError.invalidArgument("\(what) is not a regular file", target: path)
-        }
-        return UInt64(max(0, st.st_size))
     }
 
     /// Opens `path` read-only without ever blocking (`O_NONBLOCK`, then cleared so reads behave
     /// normally) and re-checks that the opened descriptor is a regular file, closing the race
     /// between the caller's `stat` and `open`.
     static func openRegularFileForReading(_ path: String, what: String) throws -> Int32 {
+        #if os(Windows)
+        // Nothing here blocks an open: a named pipe is not a path a file can be replaced by.
+        let fd = OSFile.open(path, .read)
+        guard fd >= 0 else { throw EngineError.deviceIO("cannot open \(what): \(OSFile.lastError)", target: path) }
+        return fd
+        #else
         let fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else {
             throw EngineError.deviceIO("cannot open \(what): \(String(cString: strerror(errno)))", target: path)
@@ -274,6 +277,7 @@ package enum IQFilePaths {
         let flags = fcntl(fd, F_GETFL)
         if flags >= 0 { _ = fcntl(fd, F_SETFL, flags & ~O_NONBLOCK) }
         return fd
+        #endif
     }
 }
 
@@ -291,7 +295,6 @@ package final class IQFileReader: @unchecked Sendable {
     /// Total complex samples in the file (from the file size, not the sidecar).
     package let sampleCount: UInt64
 
-    private let handle: FileHandle
     private let fd: Int32
     private var position: UInt64 = 0
     private let scratchCapacity: Int
@@ -301,8 +304,7 @@ package final class IQFileReader: @unchecked Sendable {
     package init(path: String, maxBlock: Int = 16384) throws {
         // Whatever the caller named must be a regular file (or absent, in which case the pair
         // lookup below reports the missing member): a FIFO or directory is rejected up front.
-        var st = stat()
-        if stat(path, &st) == 0, (st.st_mode & S_IFMT) != S_IFREG {
+        if OSFile.kind(of: path) == .other {
             throw EngineError.invalidArgument("IQ file is not a regular file", target: path)
         }
         let sp = IQFilePaths.samplesPath(path)
@@ -315,7 +317,6 @@ package final class IQFileReader: @unchecked Sendable {
         samplesPath = sp
         sidecar = sc
         sourceFormat = fmt
-        handle = FileHandle(fileDescriptor: rawFD, closeOnDealloc: false)
         fd = rawFD
         sampleCount = bytes / UInt64(fmt.bytesPerSample)
         scratchCapacity = max(1, maxBlock)
@@ -324,7 +325,7 @@ package final class IQFileReader: @unchecked Sendable {
 
     deinit {
         scratch.deallocate()
-        try? handle.close()
+        OSFile.close(fd)
     }
 
     /// Sample index of the next read.
@@ -336,19 +337,20 @@ package final class IQFileReader: @unchecked Sendable {
 
     /// Rewind to sample 0.
     package func rewind() throws {
-        guard lseek(fd, 0, SEEK_SET) == 0 else { throw EngineError.deviceIO("lseek failed", target: samplesPath) }
+        guard OSFile.rewind(fd) else { throw EngineError.deviceIO("lseek failed", target: samplesPath) }
         position = 0
     }
 
     /// Test seam: leaves the descriptor open but unreadable, standing in for storage that goes away
-    /// mid-file (a removed volume, a dropped mount). Points it at the write end of a pipe rather
-    /// than closing it, so no later `open` can be handed the same number.
+    /// mid-file (a removed volume, a dropped mount). Points it at a file open only for writing
+    /// rather than closing it, so no later `open` can be handed the same number.
     func makeUnreadableForTesting() {
-        var ends: [Int32] = [-1, -1]
-        guard pipe(&ends) == 0 else { return }
-        _ = dup2(ends[1], fd)
-        close(ends[0])
-        close(ends[1])
+        let path = NSTemporaryDirectory() + "leyline-unreadable-\(UUID().uuidString)"
+        let writeOnly = OSFile.open(path, .truncate)
+        guard writeOnly >= 0 else { return }
+        _ = OSFile.redirect(fd, to: writeOnly)
+        OSFile.close(writeOnly)
+        OSFile.remove(path)
     }
 
     /// Reads up to `into.count` complex samples (capped at the reader's `maxBlock`) as cf32 into `into`.
@@ -361,9 +363,8 @@ package final class IQFileReader: @unchecked Sendable {
         var got = 0
         let wantBytes = want * sourceFormat.bytesPerSample
         while got < wantBytes {
-            let n = Foundation.read(fd, dest + got, wantBytes - got)
+            let n = OSFile.read(fd, dest + got, wantBytes - got)
             if n < 0 {
-                if errno == EINTR { continue }
                 throw EngineError.deviceIO("read failed: errno \(errno)", target: samplesPath)
             }
             if n == 0 { break }
@@ -403,7 +404,6 @@ package final class IQFileWriter: @unchecked Sendable {
     package private(set) var sidecar: IQSidecar
     package private(set) var samplesWritten: UInt64 = 0
 
-    private let handle: FileHandle
     private let fd: Int32
     private var finished = false
 
@@ -415,15 +415,11 @@ package final class IQFileWriter: @unchecked Sendable {
         var sc = sidecar
         sc.format = "cf32"
         self.sidecar = sc
-        guard FileManager.default.createFile(atPath: samplesPath, contents: nil),
-              let h = FileHandle(forWritingAtPath: samplesPath) else {
-            throw EngineError.deviceIO("cannot create IQ file", target: samplesPath)
-        }
-        handle = h
-        fd = h.fileDescriptor
+        fd = OSFile.open(samplesPath, .truncate)
+        guard fd >= 0 else { throw EngineError.deviceIO("cannot create IQ file: \(OSFile.lastError)", target: samplesPath) }
     }
 
-    deinit { if !finished { try? handle.close() } }
+    deinit { if !finished { OSFile.close(fd) } }
 
     /// Appends cf32 samples. Hot path: no allocation; a short write throws DEVICE_IO.
     package func write(_ buffer: SampleBuffer) throws {
@@ -431,9 +427,8 @@ package final class IQFileWriter: @unchecked Sendable {
         var done = 0
         let total = buffer.byteCount
         while done < total {
-            let n = Foundation.write(fd, buffer.base + done, total - done)
+            let n = OSFile.write(fd, buffer.base + done, total - done)
             if n < 0 {
-                if errno == EINTR { continue }
                 throw EngineError.deviceIO("write failed: errno \(errno)", target: samplesPath)
             }
             done += n
@@ -445,7 +440,7 @@ package final class IQFileWriter: @unchecked Sendable {
     package func finish() throws {
         guard !finished else { return }
         finished = true
-        try? handle.close()
+        OSFile.close(fd)
         sidecar.samples = samplesWritten
         try sidecar.save(path: sidecarPath)
     }

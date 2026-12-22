@@ -5,6 +5,7 @@
 // `leylined`'s own directory before `PATH`, because an app bundle keeps every program the daemon
 // spawns beside it in `Contents/Helpers`, and a program found there belongs to the same build.
 
+import EngineCore
 import Foundation
 
 struct ProgramLocator: Sendable {
@@ -27,16 +28,15 @@ struct ProgramLocator: Sendable {
     }
 
     static func environmentPath() -> [String] {
-        (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: OSProcess.listSeparator).map(String.init)
     }
 
     /// The first executable file called `name` in the directories, then on the search path. A
     /// name with a slash in it is a path, not a name, and is not looked up.
     func find(_ name: String) -> String? {
-        guard !name.isEmpty, !name.contains("/") else { return nil }
+        guard !name.isEmpty, !name.contains("/"), !name.contains("\\") else { return nil }
         for dir in directories + searchPath where !dir.isEmpty {
-            let candidate = dir + "/" + name
-            if FileManager.default.isExecutableFile(atPath: candidate) { return candidate }
+            if let path = Self.executable(at: dir + "/" + name) { return path }
         }
         return nil
     }
@@ -47,8 +47,16 @@ struct ProgramLocator: Sendable {
     /// another copy of the program.
     func find(_ name: String, explicit: String?) -> String? {
         if let explicit, !explicit.isEmpty {
-            return FileManager.default.isExecutableFile(atPath: explicit) ? explicit : nil
+            return Self.executable(at: explicit)
         }
         return find(name)
+    }
+
+    /// `path` when it is an executable file, or `path` with `.exe` added on Windows, where a
+    /// manifest and a flag name a program the same way they do elsewhere.
+    static func executable(at path: String) -> String? {
+        let suffix = OSProcess.executableSuffix
+        let named = suffix.isEmpty || path.lowercased().hasSuffix(suffix) ? path : path + suffix
+        return FileManager.default.isExecutableFile(atPath: named) ? named : nil
     }
 }

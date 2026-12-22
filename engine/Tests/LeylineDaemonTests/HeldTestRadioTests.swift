@@ -4,6 +4,7 @@
 // or the daemon itself, holds. It lists as a held dongle does and refuses a capture with the
 // same DEVICE_BUSY sentence.
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
@@ -43,7 +44,7 @@ final class HeldTestRadioTests: XCTestCase {
             XCTAssertEqual(other.features["held_by"]?.text, "SDR++")
             XCTAssertEqual(other.features["held_by_pid"]?.integer, 4242)
             XCTAssertEqual(stale.features["held_by"]?.text, "leylined")
-            XCTAssertEqual(stale.features["held_by_pid"]?.integer, Int64(getpid()))
+            XCTAssertEqual(stale.features["held_by_pid"]?.integer, Int64(OSProcess.id))
 
             let refusals = [
                 (other, "SDR++ (pid 4242) has the HackRF One; quit it and retry"),

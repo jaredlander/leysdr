@@ -3,6 +3,7 @@
 // A recording that falls behind says so (MC-9): samples the capture dropped before the recording
 // saw them are listed as gaps, and the part's written duration is the audio its WAV holds.
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
@@ -22,7 +23,7 @@ private final class StallingTap: CaptureTap, Sendable {
 
     func write(iq _: SampleBuffer, at _: SampleTime) {
         let ms = stallMs.exchange(0, ordering: .relaxed)
-        if ms > 0 { usleep(useconds_t(ms) * 1000) }
+        if ms > 0 { pause(microseconds: UInt32(ms) * 1000) }
     }
 
     func closeTap() async {}

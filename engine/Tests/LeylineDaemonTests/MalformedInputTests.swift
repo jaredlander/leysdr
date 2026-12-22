@@ -3,6 +3,7 @@
 // Malformed-input hardening across the gRPC surface: extreme offsets, denormal
 // spectrum rates, non-finite gains and non-regular files must be rejected cleanly, never crash or hang.
 
+import TestSupport
 import EngineCore
 import Foundation
 import GRPCCore
@@ -156,12 +157,12 @@ final class MalformedInputDaemonTests: XCTestCase {
 
     func testAttachFileDeviceRejectsFIFOAndDirectoryPromptly() async throws {
         try await withDaemon { c in
-            let dir = NSTemporaryDirectory() + "leyline-malformed-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+            let dir = testTemporaryDirectory() + "leyline-malformed-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
             try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(atPath: dir) }
             // A FIFO with a valid sidecar beside it: a plain open() would block forever on it.
             try IQSidecar(format: "cf32", sampleRate: 48_000, centerHz: 1).save(path: dir + "/fifo.json")
-            guard mkfifo(dir + "/fifo.cf32", 0o600) == 0 else { throw XCTSkip("mkfifo unavailable: \(errno)") }
+            guard makeFIFO(dir + "/fifo.cf32") else { throw XCTSkip("no FIFOs here") }
             try FileManager.default.createDirectory(atPath: dir + "/sub.cf32", withIntermediateDirectories: true)
             for path in [dir + "/fifo.cf32", dir + "/fifo.json", dir, dir + "/sub.cf32"] {
                 let started = Date()

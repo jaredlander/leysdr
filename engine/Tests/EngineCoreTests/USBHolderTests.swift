@@ -3,6 +3,7 @@
 // Who holds a radio: the IORegistry string, the choice among interface clients, the DEVICE_BUSY
 // sentence, and the registry publishing the holder of a held radio.
 
+import TestSupport
 import Foundation
 import Synchronization
 import XCTest
@@ -83,13 +84,13 @@ final class USBHolderTests: XCTestCase {
         XCTAssertEqual(kept?.features["held_by"], .text("SDR++"))
 
         // The holder becomes our own stale handle: still IN_USE and held, named as the daemon.
-        holder.withLock { $0 = USBHolder(pid: getpid(), name: "leylined") }
+        holder.withLock { $0 = USBHolder(pid: OSProcess.id, name: "leylined") }
         await registry.applyHackRFProbes([busy])
         guard case .changed(let stale) = try await next(&events) else { return XCTFail("expected changed") }
         XCTAssertEqual(stale.state, .inUse)
         XCTAssertEqual(stale.features["held_externally"], .flag(true))
         XCTAssertEqual(stale.features["held_by"], .text("leylined"))
-        XCTAssertEqual(stale.features["held_by_pid"], .integer(Int64(getpid())))
+        XCTAssertEqual(stale.features["held_by_pid"], .integer(Int64(OSProcess.id)))
 
         holder.withLock { $0 = nil }
         await registry.applyHackRFProbes([HackRFProbe(serial: serial, model: "HackRF Pro")])

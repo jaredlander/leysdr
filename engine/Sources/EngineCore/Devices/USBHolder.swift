@@ -57,7 +57,7 @@ package struct USBHolder: Hashable, Sendable {
     package static func lookup(serial: String, vendorIDs: Set<Int>? = nil) -> USBHolder? {
         guard !serial.isEmpty else { return nil }
         #if canImport(IOKit)
-        return choose(interfaceClients(serial: serial, vendorIDs: vendorIDs), ownPID: getpid())
+        return choose(interfaceClients(serial: serial, vendorIDs: vendorIDs), ownPID: OSProcess.id)
         #else
         return nil
         #endif
@@ -108,7 +108,7 @@ package struct USBHolder: Hashable, Sendable {
 
     /// The `DEVICE_BUSY` sentence for a radio nothing can open: who has it and what to do. `radio`
     /// is the descriptor's model ("HackRF Pro"); empty reads "radio".
-    package static func heldMessage(radio: String, holder: USBHolder?, ownPID: Int32 = getpid()) -> String {
+    package static func heldMessage(radio: String, holder: USBHolder?, ownPID: Int32 = OSProcess.id) -> String {
         let radio = radio.isEmpty ? "radio" : radio
         guard let holder else {
             return "another program has the \(radio) (rtl_tcp, SDR++, GQRX?); quit it and retry"
