@@ -55,6 +55,11 @@ evals/runs/
 app/.build/
 app/dist/
 
+# The Windows app's build products
+windows/**/bin/
+windows/**/obj/
+windows/dist/
+
 # Releases (scripts/release.sh): every version's DMG stays here, because the appcast lists them
 /dist/
 
