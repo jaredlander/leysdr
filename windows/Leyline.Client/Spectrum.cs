@@ -60,23 +60,6 @@ public sealed record SpectrumRow(float[] Levels, ulong CenterHz, ulong SpanHz, u
         var bin = SpanHz / (double)Levels.Length;
         return Math.Round(Median() + 10 * Math.Log10(bandwidthHz / bin) + 10, MidpointRounding.AwayFromZero);
     }
-
-    /// <summary>The levels at <paramref name="width"/> columns, the loudest bin in each, so a narrow
-    /// carrier does not vanish between two pixels.</summary>
-    public void Fit(Span<float> columns)
-    {
-        for (var x = 0; x < columns.Length; x++)
-        {
-            var from = (int)((long)x * Levels.Length / columns.Length);
-            var to = Math.Max(from + 1, (int)((long)(x + 1) * Levels.Length / columns.Length));
-            var loudest = float.NegativeInfinity;
-            for (var i = from; i < to && i < Levels.Length; i++)
-            {
-                loudest = Math.Max(loudest, Levels[i]);
-            }
-            columns[x] = loudest;
-        }
-    }
 }
 
 /// <summary>The level ramp the Mac app's waterfall uses (docs/dev/app.md, "Palette and type").</summary>

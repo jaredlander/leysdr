@@ -100,7 +100,7 @@ ACTIONLINT_VERSION := v1.7.12
 CODESIGN_IDENTITY ?= Developer ID Application: Reflexive Labs LLC. (P2KZW25PL8)
 NOTARY_PROFILE ?= leysdr-notary
 
-.PHONY: reload all proto proto-check version version-check go go-test bands-json race swift swift-release swift-test sdr-loader-test fixtures e2e eval eval-test speech-spike shots shots-bundle shots-publish shots-release app-check app-check-smoke app-check-affected release release-build release-publish release-rehearse release-test app app-test app-e2e app-run app-bundle lint app-lint docs-check vulncheck workflow-lint hot-path check clean install-decoders
+.PHONY: reload all proto proto-check version version-check go go-test bands-json race swift swift-release swift-test sdr-loader-test fixtures e2e eval eval-test speech-spike shots shots-bundle shots-publish shots-release app-check app-check-smoke app-check-affected release release-build release-publish release-rehearse release-test app app-test app-e2e app-run app-bundle lint app-lint windows-lint windows-test docs-check vulncheck workflow-lint hot-path check clean install-decoders
 
 all: go swift app
 
@@ -409,6 +409,17 @@ app-format:
 app-lint:
 	cd app && swift format lint --strict --recursive Sources Tests Package.swift
 	./scripts/check-theme.sh
+
+# The Windows app (docs/dev/windows-app.md). Its window builds only on Windows; its client library
+# is plain .NET, and its tests drive a real leylined.
+windows-lint:
+	cd windows && dotnet format Leyline.Client --verify-no-changes
+	cd windows && dotnet format Leyline.Client.Tests --verify-no-changes
+	cd windows && dotnet format whitespace Leyline.App --verify-no-changes
+
+windows-test: swift fixtures
+	LEYLINED_BIN="$$(cd engine && swift build -c $(SWIFT_CONFIG) --show-bin-path)/leylined" \
+		dotnet run --project windows/Leyline.Client.Tests
 
 lint: $(GOLANGCI_LINT) $(GOFUMPT)
 	cd go && $(GOLANGCI_LINT) run ./... && test -z "$$($(GOFUMPT) -l .)"

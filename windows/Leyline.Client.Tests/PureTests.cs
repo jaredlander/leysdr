@@ -120,14 +120,44 @@ public class PureTests
     }
 
     [Fact]
-    public void A_narrow_carrier_survives_a_narrow_window()
+    public void The_picture_shows_a_narrow_carrier_and_marks_the_channel()
     {
         var levels = Enumerable.Repeat(-90f, 4096).ToArray();
         levels[1000] = -20;
-        var columns = new float[300];
-        new SpectrumRow(levels, 0, 4096, 1).Fit(columns);
-        Assert.Equal(-20, columns[1000 * 300 / 4096]);
+        var row = new SpectrumRow(levels, 2048, 4096, 1);
+        var picture = new SpectrumPicture(300, 90);
+        picture.Draw(row, Viewport.Whole(row), tunedHz: 3000, bandwidthHz: 100);
+        int Top(int x) => Enumerable.Range(0, picture.TraceHeight).First(y => picture.Pixels[y * 300 + x] == 0xFF2FB6A3);
+        Assert.True(Top(1000 * 300 / 4096) < Top(10) - 10); // 14 bins to a column, and it is still there
+        Assert.Equal(0xFFE8814Au, picture.Pixels[89 * 300 + 3000 * 300 / 4096]);
     }
+
+    [Fact]
+    public void Zooming_keeps_the_frequency_under_the_pointer_and_stays_in_the_row()
+    {
+        var row = new SpectrumRow(new float[16], 100_000_000, 2_000_000, 1);
+        var whole = Viewport.Whole(row);
+        var near = whole.Zoom(0.5, 0.25, row);
+        Assert.Equal(whole.HzAt(0.25), near.HzAt(0.25), 1.0);
+        Assert.Equal(1_000_000, near.SpanHz);
+        Assert.Equal(whole, near.Zoom(100, 0.9, row));
+        Assert.Equal(10_000, whole.Zoom(1e-9, 0.5, row).SpanHz);
+        var elsewhere = new SpectrumRow(new float[16], 400_000_000, 2_000_000, 2);
+        Assert.Equal(Viewport.Whole(elsewhere), near.Within(elsewhere));
+    }
+
+    [Fact]
+    public void Ticks_are_round_and_few()
+    {
+        var view = new Viewport(145_300_000, 2_400_000);
+        Assert.Equal([145_500_000UL, 146_000_000UL, 146_500_000UL, 147_000_000UL, 147_500_000UL], view.Ticks(6));
+        Assert.Empty(default(Viewport).Ticks(6));
+    }
+
+    [Theory]
+    [InlineData(98_140_000.0, 98_100_000UL)] // FM broadcast sits on odd tenths
+    [InlineData(300_000_499.0, 300_000_000UL)] // no band: 1 kHz
+    public void A_click_lands_on_the_bands_step(double hz, ulong snapped) => Assert.Equal(snapped, Viewport.Snap(hz));
 
     [Fact]
     public void The_waterfall_keeps_old_rows_on_their_own_frequencies()

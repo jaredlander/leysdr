@@ -59,6 +59,7 @@ app/dist/
 windows/**/bin/
 windows/**/obj/
 windows/dist/
+windows/pictures/
 
 # Releases (scripts/release.sh): every version's DMG stays here, because the appcast lists them
 /dist/

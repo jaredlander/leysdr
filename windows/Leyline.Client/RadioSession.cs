@@ -515,7 +515,15 @@ public sealed class RadioSession : IAsyncDisposable
         channelId = made.ChannelId;
         await ConfirmAsync(() => Channel is not null).ConfigureAwait(false);
         FollowStreams();
-        await AttachAsync().ConfigureAwait(false);
+        try
+        {
+            await AttachAsync().ConfigureAwait(false);
+        }
+        catch (LeylineException e)
+        {
+            // A machine with nothing to play through still shows the station and records it.
+            Report(e);
+        }
         // Not from a row of the band before.
         var generation = Mirror.Captures.GetValueOrDefault(captureId)?.TuningGeneration;
         for (var wait = 0; wait < 40 && (latest is null || latest.Generation != generation); wait++)
