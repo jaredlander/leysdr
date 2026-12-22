@@ -155,7 +155,7 @@ jobs:
         working-directory: go
         # Every package but leyshots, which photographs the Mac app and runs only on a Mac.
         shell: bash
-        run: go test $(go list ./... | grep -v /cmd/leyshots)
+        run: go list ./... | grep -v /cmd/leyshots | xargs go test
 
   swift-windows:
     name: engine on Windows
