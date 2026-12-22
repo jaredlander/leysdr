@@ -130,6 +130,25 @@ jobs:
           REQUIRE_SWIFT=1 ./scripts/gen-proto.sh
           git diff --exit-code -- swift/LeylineProto/Sources go/gen
 
+  go-windows:
+    name: Go clients on Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: build and vet
+        working-directory: go
+        run: |
+          go build ./...
+          go vet ./...
+      - name: test
+        working-directory: go
+        run: go test ./...
+
   # CONTRIBUTING.md asks for a Developer Certificate of Origin sign-off on every commit.
   dco:
     name: commits are signed off (DCO)
