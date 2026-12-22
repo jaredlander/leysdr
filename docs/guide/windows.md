@@ -58,6 +58,9 @@ An RTL-SDR on another machine needs nothing here: choose + in the app and type t
 If the list is empty, `%LOCALAPPDATA%\Leyline\leyline.log` says which library could not be loaded
 or opened.
 
+If the app itself closes unexpectedly, `%LOCALAPPDATA%\Leyline\app.log` has the reason; please put
+it in the report.
+
 ## Without a radio
 
 In the app, choose + and "Play an IQ file as a radio…". From a terminal, `ley play file.cf32

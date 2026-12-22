@@ -14,6 +14,8 @@
     <!-- Restores and type-checks anywhere; the XAML compiler runs only on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- A folder with everything in it: no installer, no runtime to fetch first. -->
+    <!-- Not for an MSIX: without it publish leaves out Leyline.pri, and the app cannot find its XAML. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
