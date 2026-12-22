@@ -4,7 +4,7 @@ Native macOS SDR engine + app. Read `docs/design/*.md` before structural changes
 
 ## What this is
 
-A launchd daemon (the engine) owning SDR hardware, with the SwiftUI app (`app/`, its own SwiftPM package; `docs/dev/app.md`), `ley` CLI/TUI, and MCP adapter as peer clients over one gRPC contract (`proto/leyline/v1`). Mac-only, so use platform frameworks (vDSP, CoreAudio, Metal, IOUSBHost, os_signpost) directly. Languages: **Swift** for the engine and Mac app; **Go** for terminal clients — `ley` is one Go binary (CLI verbs + terminal live views today: `spectrum --watch`, `waterfall`,
+A launchd daemon (the engine) owning SDR hardware, with the SwiftUI app (`app/`, its own SwiftPM package; `docs/dev/app.md`), `ley` CLI/TUI, and MCP adapter as peer clients over one gRPC contract (`proto/leyline/v1`). The Mac is the main platform, so use its frameworks (vDSP, CoreAudio, Metal, IOUSBHost, os_signpost) directly, behind `#if` where the Linux and Windows builds need another answer (`docs/design/windows.md`; the Windows app is `windows/`, `docs/dev/windows-app.md`). Languages: **Swift** for the engine and Mac app; **Go** for terminal clients — `ley` is one Go binary (CLI verbs + terminal live views today: `spectrum --watch`, `waterfall`,
 `phosphor`; the dashboard is Milestone D.14) and the MCP adapter shares its Go client library. The Go clients show that the contract works across languages; never ship a feature that only works from Swift.
 
 ## Invariants — do not violate without a design-doc change

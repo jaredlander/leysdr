@@ -10,7 +10,8 @@ transmits.
 **Status:** pre-release. There are no binaries yet; you build it from source.
 
 **Requirements:** macOS 26 with Xcode 26 (the Swift 6.2 toolchain), Homebrew, and Go 1.27 or
-later. A radio is optional: an IQ recording plays through the same pipeline.
+later. A radio is optional: an IQ recording plays through the same pipeline. There is also a Windows
+version, not yet tried with a real radio: [`docs/guide/windows.md`](docs/guide/windows.md).
 
 <!-- screenshot: app window -->
 
@@ -178,6 +179,7 @@ detail is [`docs/plans/build-order.md`](docs/plans/build-order.md).
 | Provider keys and usage | works | `ley ai` and Settings > AI; the key stays in the login keychain |
 | MCP adapter (`ley mcp`) | partial | signal identification and transcript tools are not implemented (`docs/plans/mcp.md`) |
 | Mac app | partial | starts its own daemon as a login item; the layer 2 parameter inspector is incomplete |
+| Windows: `leylined`, `ley` and an app | partial | tested in CI with recorded signals; no radio on USB and no speaker has been tried. The app tunes, shows the spectrum, plays and records; the Mac app's other pages are not in it (`docs/design/windows.md`) |
 | Signed app bundle and installer | partial | `make release` builds a notarized DMG that carries the drivers and updates through Sparkle; released to a small group of testers since 0.1.0, not yet public (`docs/plans/distribution.md`) |
 | Terminal dashboard | planned | |
 | Durable watch jobs | partial | kept decode jobs survive a daemon restart; other jobs do not |

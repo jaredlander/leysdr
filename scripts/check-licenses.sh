@@ -89,6 +89,8 @@ while read -r kind name lic file; do
       go) printf '%s' "$one" | grep -Eqx "$permissive" || bad "$name is $one; nothing outside engine/ may import copyleft code" ;;
       swift|system) printf '%s' "$one" | grep -Eqx "$engine_ok" || bad "$name is $one, which the GPL-3.0 engine cannot link" ;;
       swift-macos) printf '%s' "$one" | grep -Eqx "$permissive" || bad "$name is $one; the Apache-2.0 app may not link copyleft code" ;;
+      nuget) printf '%s' "$one" | grep -Eqx "$permissive|LicenseRef-Microsoft-WindowsAppSDK" || bad "$name is $one; the Apache-2.0 Windows app may not link copyleft code" ;;
+      runtime) printf '%s' "$one" | grep -Eqx "$permissive" || bad "$name is $one, which the Windows download may not carry" ;;
       *) bad "$name: unknown kind '$kind' in $manifest"; break ;;
     esac
   done
@@ -173,6 +175,17 @@ while read -r _ name _ file; do
   [ -n "$notice" ] || continue
   cmp -s "$notice" "third_party/licenses/swift_${name}.NOTICE.txt" || bad "$name ships a NOTICE that third_party/licenses/swift_${name}.NOTICE.txt does not match"
 done < <(grep -v '^#' "$manifest" | awk 'NF==4 && $1=="swift"')
+
+# 7. The packages the Windows app restores equal the manifest. Build tools ship nothing.
+actual=$(sed -n 's/^      "\([A-Za-z0-9.]*\)": {$/\1/p' windows/Leyline.App/packages.lock.json \
+  | grep -vE '^(Microsoft\.Windows\.SDK\.BuildTools(\.MSIX)?|leyline\.client)$' | sort -u)
+listed=$(rows nuget)
+for p in $(comm -23 <(printf '%s\n' "$actual") <(printf '%s\n' "$listed")); do
+  bad "NuGet package $p is in windows/Leyline.App/packages.lock.json but not in $manifest"
+done
+for p in $(comm -13 <(printf '%s\n' "$actual") <(printf '%s\n' "$listed")); do
+  bad "NuGet package $p is in $manifest but not in windows/Leyline.App/packages.lock.json"
+done
 
 [ $fail -eq 0 ] && say "license-check: ok"
 exit $fail

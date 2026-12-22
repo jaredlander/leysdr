@@ -5,12 +5,13 @@ people and agents working on it. Prose in this directory follows the [writing gu
 
 ## Using Leyline
 
-You have an RTL-SDR or a HackRF (or an IQ recording) and a Mac.
+You have an RTL-SDR or a HackRF (or an IQ recording) and a Mac, or a Windows PC.
 
 | read | when |
 |---|---|
 | [Installing Leyline](guide/install.md) | the app from its DMG, `ley` on the PATH, updates, building from source, a radio on another machine, uninstalling |
 | [Using `ley`](guide/using-ley.md) | the tasks in the order a newcomer meets them: see the radio, hear a station, adjust it, see the band, scan, watch, the waveform, two channels, play a recording, make one, decode packets, scripts |
+| [Leyline on Windows](guide/windows.md) | the Windows app and `ley` on a PC: installing, the driver a dongle needs, what is missing, building from source |
 | [Troubleshooting](guide/troubleshooting.md) | the daemon is not running, no radio listed, a busy dongle, no audio, and every message `ley` prints |
 | [`ley` reference](reference/cli.md) | the command tree, input conventions, every `--json` shape, exit status |
 | [IQ files and fixtures](reference/iq-files.md) | the `.cf32` + sidecar format `ley play` reads, and the generated signals |
@@ -45,6 +46,7 @@ Contributors and coding agents. Read first, in this order:
 | [Agent evals](dev/evals.md) | measuring an agent's use of `ley mcp` against fixtures: running `leyeval`, reading a transcript, adding a scenario and its checks |
 | [The speech-to-text spike](dev/speech-spike.md) | measuring a speech engine on receiver audio: recording the corpus, writing the hand transcript, running `leyspeech` for word error rate, callsign recall, cost per hour and latency, and the decision record's template |
 | [The assistant worker](dev/assistant.md) | touching `ley worker assistant`: the worker protocol, the loop, the policy gate, received text, undo, the scripted model and the Messages API client |
+| [Windows app internals](dev/windows-app.md) | touching `windows/`: the client library, the window, how each is tested, the package |
 | [App internals](dev/app.md) | touching the Mac app: the `app/` package, the client façade (identity, mirror, coalescer, streams), building, bundling and testing it against the daemon |
 
 ### Why it is built this way (`design/`)
@@ -65,6 +67,7 @@ behaviour that contradicts it.
 | [Band watching](design/band-watching.md) | persistence (`ley phosphor`), burst capture, occupancy | partial: persistence and `ley monitor` implemented; occupancy and burst capture not |
 | [Decoders](design/decoders.md) | turning demodulated signal into typed records: the plugin contract, the record envelope and store, the state boundary, the surfaces | implemented for APRS, SAME, AIS and ADS-B; more decoders planned |
 | [Recording](design/recording.md) | recording as a job whose output is a resource: parts, the squelch gate, the manifest, the store, the `Resources` service | implemented |
+| [Leyline on Windows](design/windows.md) | what differs on Windows: the system layer, the socket and gRPC transport, stopping the daemon, child programs, what is missing | implemented; not tried with a radio or a speaker |
 | [Brand](design/brand/README.md) | the mark and the splash, drawn in code; how the icon is made | implemented |
 | [Bands, channels and bookmarks](design/channels.md) | the three kinds of frequency; plan channels as data in the band table; bands as the sidebar's spine; Scan band over the scan job; tone, note and tags; CHIRP import; the engine and CLI pass | implemented |
 | [AI features](design/ai.md) | model features on the user's own provider key: keys in the daemon, usage, speech-to-text as a decoder, the assistant as a `ley` worker with `ley mcp`'s tools, what it may do | designed, being built |
