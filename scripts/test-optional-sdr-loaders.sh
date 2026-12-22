@@ -101,9 +101,9 @@ fake() {
 }
 fake loose "$rtl_lib" "$hackrf_lib"
 
-"$cc" -pthread -I engine/Sources/CRTLSDR/include \
+"$cc" -pthread -I engine/Sources/CLeylineOS/include -I engine/Sources/CRTLSDR/include \
     -c engine/Sources/CRTLSDR/loader.c -o "$work/rtl-loader.o"
-"$cc" -pthread -I engine/Sources/CHackRF/include \
+"$cc" -pthread -I engine/Sources/CLeylineOS/include -I engine/Sources/CHackRF/include \
     -c engine/Sources/CHackRF/loader.c -o "$work/hackrf-loader.o"
 "$cc" -pthread -I "$work" "$work/probe.c" "$work/rtl-loader.o" "$work/hackrf-loader.o" \
     "${dl_flags[@]}" -o "$work/probe"

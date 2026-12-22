@@ -35,7 +35,7 @@ expected_licence() {
 is_generated() { case "$1" in go/gen/*|swift/LeylineProto/Sources/*) return 0 ;; *) return 1 ;; esac; }
 comment_prefix() {
   case "$1" in
-    *.go|*.swift|*.proto|*.h|*.modulemap) echo '//' ;;
+    *.go|*.swift|*.proto|*.h|*.modulemap|*.cs) echo '//' ;;
     *.sh|*.py|Makefile|*/Makefile) echo '#' ;;
   esac
 }
@@ -68,7 +68,7 @@ while IFS= read -r f; do
   else
     bad "$f: missing 'SPDX-License-Identifier: $want' (scripts/check-licenses.sh --fix adds it)"
   fi
-done < <(git ls-files -- '*.go' '*.swift' '*.proto' '*.sh' '*.py' '*.h' '*.modulemap' 'Makefile' '*/Makefile')
+done < <(git ls-files -- '*.go' '*.swift' '*.proto' '*.sh' '*.py' '*.h' '*.modulemap' '*.cs' 'Makefile' '*/Makefile')
 
 # 2. No cgo in the Go clients: the only way Go code here could link librtlsdr.
 if git grep -lE '^import "C"$' -- 'go/*.go' >/dev/null 2>&1; then

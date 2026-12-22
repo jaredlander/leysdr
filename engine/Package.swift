@@ -135,7 +135,13 @@ let package = Package(
             path: "Sources/FakeWorker"
         ),
         // Runs a shell script as a program on Windows, for the tests that stand one in for `ley`.
-        .executableTarget(name: "leyline-fake-script", path: "Sources/FakeScript"),
+        .executableTarget(
+            name: "leyline-fake-script",
+            path: "Sources/FakeScript",
+            // SwiftPM links Swift's start-up object into every Windows program, C ones too, and that
+            // object calls the runtime.
+            linkerSettings: [.linkedLibrary("swiftCore", .when(platforms: [.windows]))]
+        ),
         // The S2 throughput harness (docs/decisions/S2-throughput.md).
         .executableTarget(
             name: "s2-throughput",

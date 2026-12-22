@@ -173,6 +173,7 @@ jobs:
       - name: gRPC transport without TLS (docs/design/windows.md)
         run: ./scripts/fetch-plaintext-transport.sh
       - name: build
+        id: build
         working-directory: engine
         run: swift build --build-tests
       - name: ley, the decoders and the fixtures
@@ -183,11 +184,11 @@ jobs:
         working-directory: engine
         run: swift test --skip-build --filter '^EngineCoreTests\.'
       - name: daemon tests
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: engine
         run: swift test --skip-build --filter '^LeylineDaemonTests\.'
       - name: ley driving the Windows-built leylined
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           daemon="$(cygpath -m "$(cd engine && swift build --show-bin-path)")/leylined.exe"
           root="$(cygpath -m "$PWD")"
