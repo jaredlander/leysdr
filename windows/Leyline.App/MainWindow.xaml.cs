@@ -261,7 +261,7 @@ public sealed partial class MainWindow : Window
     {
         if (await session.FolderAsync(uri) is { } folder)
         {
-            using var explorer = Process.Start(new ProcessStartInfo("explorer.exe", [Path.GetFullPath(folder)]));
+            using var explorer = Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { Path.GetFullPath(folder) } });
         }
     }
 

@@ -169,11 +169,17 @@ public sealed class DaemonTests : IAsyncLifetime
     [Fact]
     public async Task A_daemon_that_goes_is_said_and_one_that_returns_is_found()
     {
+        await TuneTheFixture();
+        session.SetBandwidth(9_000);
+        await Until(() => session.Channel!.BandwidthHz == 9_000, "the width");
         await KillDaemon();
         await Until(() => session.Link == LinkState.Offline && session.Notice is not null, "it says so");
         Assert.Empty(session.Mirror.Channels);
         StartDaemon();
         await Until(() => session.Link == LinkState.Live, "it is live again");
-        Assert.Null(session.Notice);
+        // The daemon remembers no file it was playing, so there is nothing to tune until it is back.
+        await session.AttachFileAsync(Fixture("nfm_tone.cf32"));
+        await Until(() => session.TunedHz == 146_620_000 && !session.Muted, "it is tuned again");
+        Assert.Equal(9_000u, session.Channel!.BandwidthHz);
     }
 }

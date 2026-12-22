@@ -171,11 +171,7 @@ public sealed class RadioSession : IAsyncDisposable
             Mirror = snapshot;
         }
         SetLink(LinkState.Live, null);
-        if (wanted is { } was && Channel is null)
-        {
-            channelId = sinkId = null;
-            _ = TuneAsync(was.Hz, was.Mode, was.BandwidthHz);
-        }
+        _ = ResumeAsync();
         await foreach (var e in DaemonConnection.Read(call, cancel).ConfigureAwait(false))
         {
             if (!Mirror.Follows(e))
@@ -190,8 +186,23 @@ public sealed class RadioSession : IAsyncDisposable
             {
                 Notice = e.WriteRejected.Error?.Message;
             }
+            Remember();
+            if (e.BodyCase == Event.BodyOneofCase.Device)
+            {
+                _ = ResumeAsync(); // a daemon that restarted finds its radios after it answers
+            }
             FollowStreams();
             Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Tunes to what the window was hearing before the daemon went away, if anything.</summary>
+    private async Task ResumeAsync()
+    {
+        if (wanted is { } was && Channel is null && Device is not null)
+        {
+            channelId = sinkId = null;
+            await TuneAsync(was.Hz, was.Mode, was.BandwidthHz).ConfigureAwait(false);
         }
     }
 
@@ -498,7 +509,6 @@ public sealed class RadioSession : IAsyncDisposable
             }
             await ListenAsync(capture.CaptureId, offset, m, bw).ConfigureAwait(false);
         }
-        wanted = TunedHz is { } now && Channel is { } ch ? new Listening(now, ch.Mode, ch.BandwidthHz) : wanted;
         return [];
     }
 
@@ -585,7 +595,6 @@ public sealed class RadioSession : IAsyncDisposable
             {
                 MeasureSquelch();
             }
-            Remember();
         }
     });
 
@@ -630,6 +639,7 @@ public sealed class RadioSession : IAsyncDisposable
         }
     }
 
+    /// <summary>What to return to if the daemon goes away, with every change made since the tune.</summary>
     private void Remember()
     {
         if (TunedHz is { } hz && Channel is { } ch)
@@ -694,7 +704,6 @@ public sealed class RadioSession : IAsyncDisposable
 
     private async Task LeaveAsync()
     {
-        wanted = null;
         if (Channel is { } channel)
         {
             await DaemonConnection.Call(daemon.Control.DestroyChannelAsync(
@@ -702,6 +711,7 @@ public sealed class RadioSession : IAsyncDisposable
             await ConfirmAsync(() => Channel is null).ConfigureAwait(false);
         }
         channelId = sinkId = null;
+        wanted = null;
     }
 
     // Recordings.
