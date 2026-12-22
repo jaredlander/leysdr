@@ -137,5 +137,10 @@ func argsAndEnvironment(pid uint32) (cmdline, environ string, err error) {
 			env[i] = ' '
 		}
 	}
-	return windows.UTF16ToString(args), windows.UTF16ToString(env), nil
+	// The daemon quotes every argument, so they are parted before they are joined.
+	argv, err := windows.DecomposeCommandLine(windows.UTF16ToString(args))
+	if err != nil {
+		return "", "", err
+	}
+	return strings.Join(argv, " "), windows.UTF16ToString(env), nil
 }

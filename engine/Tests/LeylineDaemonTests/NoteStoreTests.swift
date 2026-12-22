@@ -142,7 +142,7 @@ final class NoteStoreTests: XCTestCase {
             let got = try await c.resources.getResource(ref, metadata: testMetadata)
             XCTAssertEqual(got.kind, .note)
             let path = try await c.resources.resolveLocalPath(ref, metadata: testMetadata).path
-            XCTAssertEqual(path, c.dataPath + "/notes/gmrs-log.md")
+            XCTAssertEqual(path, OSProcess.nativePath(c.dataPath + "/notes/gmrs-log.md"))
             let deleted = try await c.resources.deleteResource(ref, metadata: testMetadata)
             XCTAssertEqual(deleted.uri, "ley://notes/gmrs-log.md")
             XCTAssertEqual(deleted.freedBytes, 4)

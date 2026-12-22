@@ -88,18 +88,18 @@ struct ResourcesService: Leyline_V1_Resources.SimpleServiceProtocol {
                 throw ProtoMapping.rpcError(EngineError.jobNotFound(jobID))
             }
             var out = Leyline_V1_LocalPath()
-            out.path = path
+            out.path = OSProcess.nativePath(path)
             return out
         case .records(let jobID):
             guard let path = await jobs.records.localPath(jobID: jobID) else {
                 throw ProtoMapping.rpcError(EngineError.jobNotFound(jobID))
             }
             var out = Leyline_V1_LocalPath()
-            out.path = path
+            out.path = OSProcess.nativePath(path)
             return out
         case .note(let name):
             var out = Leyline_V1_LocalPath()
-            out.path = try await mapErrors { try await notes.localPath(name) }
+            out.path = OSProcess.nativePath(try await mapErrors { try await notes.localPath(name) })
             return out
         case .scan, .unknown:
             // A scan lives in the daemon's memory, not on disk: there is no file to open.

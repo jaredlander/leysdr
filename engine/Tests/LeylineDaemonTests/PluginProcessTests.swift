@@ -8,6 +8,7 @@ import EngineCore
 import Foundation
 @testable import LeylineServer
 import LeylineProto
+import Synchronization
 import XCTest
 
 final class PluginProcessTests: XCTestCase {
@@ -103,9 +104,15 @@ final class PluginProcessTests: XCTestCase {
         let plugin = PluginProcess(name: "fake", executable: fakeDecoderPath(), args: [],
                                    directory: testTemporaryDirectory())
         try plugin.start(descriptor: descriptor())
+        let stopped = Atomic<Bool>(false)
         let writer = Task.detached {
+            // On until the stop is over and a while past it, however long the sleep below takes.
             var dropped = 0
-            for i in 1...2000 {
+            var i = 0
+            var after = 0
+            while after < 100 {
+                i += 1
+                if stopped.load(ordering: .acquiring) { after += 1 }
                 if case .droppedFull? = try? plugin.write(self.frame(UInt64(i), payload: Data([1, 2, 3, 4]))) {
                     dropped += 1
                 }
@@ -114,6 +121,7 @@ final class PluginProcessTests: XCTestCase {
         }
         try await Task.sleep(nanoseconds: 5_000_000)
         await plugin.stop()
+        stopped.store(true, ordering: .releasing)
         let dropped = await writer.value
         XCTAssertGreaterThan(dropped, 0, "the writes after stop were dropped, not written to a closed pipe")
     }

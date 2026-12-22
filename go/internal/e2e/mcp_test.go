@@ -260,6 +260,11 @@ func TestMCPDecodeAgainstRealDaemon(t *testing.T) {
 			t.Errorf("list_entities did not hear %s: %v\n%s", id, stations, entText)
 		}
 	}
+	// The job ends first, so that no record arrives between the two reads compared below.
+	final, _ := callTool(t, cs, "cancel_job", map[string]any{"job": jobID})
+	if final.(map[string]any)["state"] != "CANCELLED" {
+		t.Errorf("cancel_job: %v", final)
+	}
 	page, pageText := callTool(t, cs, "query_records", map[string]any{"job_id": jobID})
 	if recs := list(page.(map[string]any), "records"); len(recs) == 0 {
 		t.Errorf("query_records returned nothing for the kept job:\n%s", pageText)
@@ -272,10 +277,6 @@ func TestMCPDecodeAgainstRealDaemon(t *testing.T) {
 	rr, err := cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "ley://records/" + jobID})
 	if err != nil || len(rr.Contents) != 1 || !strings.Contains(rr.Contents[0].Text, `"records"`) {
 		t.Errorf("records resource: %v %v", err, rr)
-	}
-	final, _ := callTool(t, cs, "cancel_job", map[string]any{"job": jobID})
-	if final.(map[string]any)["state"] != "CANCELLED" {
-		t.Errorf("cancel_job: %v", final)
 	}
 }
 

@@ -258,6 +258,16 @@ package enum OSProcess {
     package static let executableSuffix = ""
     #endif
 
+    /// `path` as this system writes it. The daemon joins paths with "/", which Windows accepts, but
+    /// a path a person sees or pastes there has backslashes.
+    package static func nativePath(_ path: String) -> String {
+        #if os(Windows)
+        return path.replacingOccurrences(of: "/", with: "\\")
+        #else
+        return path
+        #endif
+    }
+
     /// Whether `path` starts at a root rather than in some directory.
     package static func isAbsolute(_ path: String) -> Bool {
         #if os(Windows)
