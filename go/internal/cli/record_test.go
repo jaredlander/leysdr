@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -376,8 +377,11 @@ func TestPlayFallsBackToTheLocalPlayer(t *testing.T) {
 // passed to the player without a window opening anywhere.
 func playerStub(t *testing.T, log string) string {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "player.sh")
-	script := "#!/bin/sh\nprintf '%s' \"$1\" > " + log + "\n"
+	name, script := "player.sh", "#!/bin/sh\nprintf '%s' \"$1\" > "+log+"\n"
+	if runtime.GOOS == "windows" {
+		name, script = "player.bat", "@echo %~1>\""+log+"\"\r\n"
+	}
+	path := filepath.Join(t.TempDir(), name)
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

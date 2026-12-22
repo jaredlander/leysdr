@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
 	"syscall"
@@ -22,6 +23,12 @@ func Alive(pid int) bool { return pid > 0 && syscall.Kill(pid, 0) == nil }
 
 // Terminate asks pid to exit, with SIGTERM.
 func Terminate(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) }
+
+// StopContext returns a context that ends when this process is asked to stop: an interrupt, or the
+// SIGTERM Terminate sends. A stand-in for leylined listens the way it does.
+func StopContext(parent context.Context) (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+}
 
 // Kill ends pid at once.
 func Kill(pid int) error { return syscall.Kill(pid, syscall.SIGKILL) }

@@ -9,11 +9,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -27,7 +26,11 @@ import (
 const fakeDaemonEnv = "LEY_TEST_FAKE_DAEMON"
 
 func TestMain(m *testing.M) {
-	if os.Getenv(fakeDaemonEnv) == "1" {
+	switch os.Getenv(fakeDaemonEnv) {
+	case "dies":
+		fmt.Println("boom")
+		os.Exit(3)
+	case "1":
 		sock := ""
 		for i, a := range os.Args {
 			if a == "--socket" && i+1 < len(os.Args) {
@@ -42,7 +45,7 @@ func TestMain(m *testing.M) {
 // serveFakeDaemon is the test binary acting as leylined: it serves a fake daemon on sock until
 // SIGTERM or an interrupt, and returns the process status.
 func serveFakeDaemon(sock string) int {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	ctx, stop := proc.StopContext(context.Background())
 	defer stop()
 	fmt.Println("fake leylined starting on", sock)
 	if err := fakedaemon.New(fakedaemon.Options{}).Serve(ctx, sock); err != nil {
@@ -155,20 +158,26 @@ func TestDaemonStatus(t *testing.T) {
 	}
 }
 
-// fakeDaemonScript writes a "leylined" shell script into dir that execs the
-// test binary as a fake daemon (body "" for that; a custom body replaces it)
-// and returns the script, socket, pidfile and log paths for that directory.
-func fakeDaemonScript(t *testing.T, dir, body string) (script, sock, pidfile, logPath string) {
+// fakeDaemonScript puts a "leylined" into dir that runs the test binary as
+// a fake daemon, in the mode TestMain reads from the environment ("1", or
+// "dies"), and returns its path and the socket, pidfile and log paths for that
+// directory. It is a shell script, or on Windows, where a program is an .exe,
+// a copy of the test binary with the mode in this process's environment.
+func fakeDaemonScript(t *testing.T, dir, mode string) (script, sock, pidfile, logPath string) {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	script = filepath.Join(dir, "leylined")
-	if body == "" {
-		body = "#!/bin/sh\nexec env " + fakeDaemonEnv + "=1 " + exe + " \"$@\"\n"
+	script = filepath.Join(dir, "leylined"+proc.ExeSuffix)
+	program := []byte("#!/bin/sh\nexec env " + fakeDaemonEnv + "=" + mode + " " + exe + " \"$@\"\n")
+	if runtime.GOOS == "windows" {
+		t.Setenv(fakeDaemonEnv, mode)
+		if program, err = os.ReadFile(exe); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+	if err := os.WriteFile(script, program, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return script, filepath.Join(dir, "d.sock"), filepath.Join(dir, "d.pid"), filepath.Join(dir, "leylined.log")
@@ -176,7 +185,7 @@ func fakeDaemonScript(t *testing.T, dir, body string) (script, sock, pidfile, lo
 
 func TestDaemonStartStop(t *testing.T) {
 	dir := t.TempDir()
-	script, sock, pidfile, logPath := fakeDaemonScript(t, dir, "")
+	script, sock, pidfile, logPath := fakeDaemonScript(t, dir, "1")
 	// Discovery via the binary beside the ley executable.
 	app := &App{Stdout: os.Stdout, Stderr: os.Stderr, Executable: filepath.Join(dir, "ley"), LookupEnv: func(string) (string, bool) { return "", false }}
 	if bin, err := app.findDaemonBin(""); err != nil || bin != script {
@@ -323,6 +332,9 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 func startSleeper(t *testing.T) int {
 	t.Helper()
 	cmd := exec.Command("sleep", "30")
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("ping", "-n", "30", "127.0.0.1")
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +345,7 @@ func startSleeper(t *testing.T) int {
 // A daemon whose pidfile went missing is still stopped, by the pid it
 // reports itself; "not running" is only for a socket nobody answers on.
 func TestDaemonStopWithoutPidfile(t *testing.T) {
-	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "")
+	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "1")
 	mustRun(t, sock, "daemon", "start", "--bin", script, "--log", logPath)
 	if err := os.Remove(pidfile); err != nil {
 		t.Fatal(err)
@@ -348,7 +360,7 @@ func TestDaemonStopWithoutPidfile(t *testing.T) {
 
 // A pidfile naming a pid the system reused must never be signalled.
 func TestDaemonStopPidReused(t *testing.T) {
-	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "")
+	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "1")
 	sleeper := startSleeper(t)
 	writePid := func() {
 		if err := os.WriteFile(pidfile, []byte(strconv.Itoa(sleeper)+"\n"), 0o644); err != nil {
@@ -385,7 +397,7 @@ func TestDaemonStopPidReused(t *testing.T) {
 // A daemon that dies during startup is reported as such, promptly, and
 // never recorded in the pidfile.
 func TestDaemonStartChildExits(t *testing.T) {
-	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "#!/bin/sh\necho boom\nexit 3\n")
+	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "dies")
 	started := time.Now()
 	_, _, err := run(t, t.Context(), sock, "daemon", "start", "--bin", script, "--log", logPath)
 	if err == nil || !strings.Contains(err.Error(), "exited during startup") || !strings.Contains(err.Error(), "exit status 3") {
@@ -405,7 +417,7 @@ func TestDaemonStartChildExits(t *testing.T) {
 // A daemon that came up but cannot be recorded in the pidfile is stopped
 // again, so nothing runs that stop cannot find.
 func TestDaemonStartPidfileUnwritable(t *testing.T) {
-	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "")
+	script, sock, pidfile, logPath := fakeDaemonScript(t, t.TempDir(), "1")
 	if err := os.Mkdir(pidfile, 0o755); err != nil {
 		t.Fatal(err)
 	}

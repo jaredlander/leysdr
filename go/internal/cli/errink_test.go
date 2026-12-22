@@ -18,7 +18,7 @@ func TestErrorLinePlainAndStyled(t *testing.T) {
 		"the Leyline daemon is not running (socket /tmp/leyline.sock). Start it with: ley daemon start",
 		"the Leyline daemon is not running (stale socket /tmp/leyline.sock; a previous daemon left it behind). Run: ley daemon stop && ley daemon start",
 		"9.999 GHz is outside what nfm_tone.cf32 can tune (146.520 MHz to 146.520 MHz); this device cannot tune above 146.520 MHz [FREQ_OUT_OF_RANGE]",
-		"cannot run the daemon binary /nope/leylined: no such file or directory. Pass --bin, set $LEYLINE_DAEMON_BIN, or put leylined on PATH",
+		"cannot run the daemon binary /nope/leylined: " + strings.TrimSuffix(syscall.ENOENT.Error(), ".") + ". Pass --bin, set $LEYLINE_DAEMON_BIN, or put leylined on PATH",
 		"the daemon (pid 4242) has not exited yet; it may be finishing a write. Check with: ley daemon status",
 		"leylined exited during startup (exit status 1). Look at its log: ley daemon logs (/tmp/leylined.log)",
 		"--squelch \"loud\" is not a squelch level (examples: -40, -40dB, off, auto)",

@@ -462,6 +462,7 @@ func startFailure(bin string, err error) error {
 	case errors.As(err, &pe):
 		reason = pe.Err.Error()
 	}
+	reason = strings.TrimSuffix(reason, ".") // Windows' messages are whole sentences
 	return fmt.Errorf("cannot run the daemon binary %s: %s. Pass --bin, set $%s, or put leylined on PATH", bin, reason, daemonBinEnv)
 }
 

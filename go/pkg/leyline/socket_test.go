@@ -39,7 +39,8 @@ func TestPidAndLogPathsFollowSocketName(t *testing.T) {
 	}
 	// XDG_RUNTIME_DIR: leyline.{sock,pid,log} inside it.
 	sock = defaultSocketPath("linux", env(map[string]string{"XDG_RUNTIME_DIR": "/run/user/7"}))
-	if sock != "/run/user/7/leyline.sock" || PidPathFor(sock) != "/run/user/7/leyline.pid" || defaultLogPath("linux", sock) != "/run/user/7/leyline.log" {
+	if sock != filepath.FromSlash("/run/user/7/leyline.sock") || PidPathFor(sock) != filepath.FromSlash("/run/user/7/leyline.pid") ||
+		defaultLogPath("linux", sock) != filepath.FromSlash("/run/user/7/leyline.log") {
 		t.Errorf("xdg: %q %q %q", sock, PidPathFor(sock), defaultLogPath("linux", sock))
 	}
 	// darwin: the socket dir under Application Support, the log under ~/Library/Logs.
@@ -61,7 +62,8 @@ func TestPidAndLogPathsFollowSocketName(t *testing.T) {
 	}
 	// LEYLINE_SOCKET overrides everywhere; an odd name still gets siblings.
 	sock = defaultSocketPath("darwin", env(map[string]string{SocketEnv: "/srv/radio/main"}))
-	if sock != "/srv/radio/main" || PidPathFor(sock) != "/srv/radio/main.pid" || LogPathFor(sock) != "/srv/radio/main.log" {
+	if sock != "/srv/radio/main" || PidPathFor(sock) != filepath.FromSlash("/srv/radio/main.pid") ||
+		LogPathFor(sock) != filepath.FromSlash("/srv/radio/main.log") {
 		t.Errorf("override: %q %q %q", sock, PidPathFor(sock), LogPathFor(sock))
 	}
 }

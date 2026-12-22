@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -61,7 +62,8 @@ func TestTranscriptAppendAndLoadRoundTrip(t *testing.T) {
 	if n := len(got); n != 5 || len(got[4].Content) != 2 || got[4].Content[1].Text != "a second line of the user's" {
 		t.Errorf("two user lines in a row load as one message: %+v", got)
 	}
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows has no mode bits: the file takes the user's profile directory's access list.
+	if fi, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Errorf("the transcript's mode: %v %v", fi.Mode(), err)
 	}
 }

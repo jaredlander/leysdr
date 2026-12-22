@@ -520,6 +520,9 @@ func TestRelativeSocketReachesTheDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if filepath.VolumeName(wd) != filepath.VolumeName(sock) {
+		t.Skipf("no relative path leads from %s to %s, on another drive", wd, sock)
+	}
 	rel, err := filepath.Rel(wd, sock)
 	if err != nil || filepath.IsAbs(rel) {
 		t.Fatalf("no relative path from %s to %s: %v", wd, sock, err)

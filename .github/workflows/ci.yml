@@ -147,7 +147,9 @@ jobs:
           go vet ./...
       - name: test
         working-directory: go
-        run: go test ./...
+        # Every package but leyshots, which photographs the Mac app and runs only on a Mac.
+        shell: bash
+        run: go test $(go list ./... | grep -v /cmd/leyshots)
 
   # CONTRIBUTING.md asks for a Developer Certificate of Origin sign-off on every commit.
   dco:

@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"os/signal"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -47,6 +49,27 @@ func Terminate(pid int) error {
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
 	return windows.SetEvent(h)
+}
+
+// StopContext returns a context that ends when this process is asked to stop: Ctrl-C, or its stop
+// event being set, which is how Terminate asks. A stand-in for leylined listens the way it does.
+func StopContext(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	name, err := windows.UTF16PtrFromString(StopEventName(os.Getpid()))
+	if err != nil {
+		return ctx, cancel
+	}
+	h, err := windows.CreateEvent(nil, 0, 0, name)
+	if err != nil {
+		return ctx, cancel
+	}
+	go func() {
+		// The handle lives as long as the process, as leylined's does.
+		if ev, err := windows.WaitForSingleObject(h, windows.INFINITE); err == nil && ev == windows.WAIT_OBJECT_0 {
+			cancel()
+		}
+	}()
+	return ctx, cancel
 }
 
 // Kill ends pid at once.

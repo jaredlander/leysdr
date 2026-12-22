@@ -7,15 +7,14 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/reflexive-labs/leysdr/go/internal/fakedaemon"
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 )
 
 // fakeEnv makes the test binary a leylined: it serves the fake daemon on --socket until
@@ -57,7 +56,7 @@ func fakeLeylined() int {
 	} else {
 		fmt.Fprintln(os.Stderr, "info leyline.daemon: AI keys in the login keychain")
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := proc.StopContext(context.Background())
 	defer stop()
 	if err := fakedaemon.New(fakedaemon.Options{}).Serve(ctx, *socket); err != nil {
 		return 1

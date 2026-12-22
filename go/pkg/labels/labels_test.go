@@ -95,7 +95,7 @@ func TestPathResolution(t *testing.T) {
 		t.Errorf("windows path = %q", win)
 	}
 	xdg := DefaultPath("linux", getenv(map[string]string{"XDG_DATA_HOME": "/x"}))
-	if xdg != "/x/leyline/labels.json" {
+	if filepath.ToSlash(xdg) != "/x/leyline/labels.json" {
 		t.Errorf("xdg path = %q", xdg)
 	}
 	if got := ResolvePath(getenv(map[string]string{"LEYLINE_LABELS": "/tmp/l.json"})); got != "/tmp/l.json" {
