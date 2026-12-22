@@ -35,6 +35,15 @@ package func unsetenv(_ name: String) {
 }
 #endif
 
+/// Lets another thread run, for a loop that waits on one without sleeping.
+package func yieldThread() {
+    #if os(Windows)
+    SwitchToThread()
+    #else
+    sched_yield()
+    #endif
+}
+
 /// Whether `pid` names a running process.
 package func processExists(_ pid: Int32) -> Bool {
     #if os(Windows)
