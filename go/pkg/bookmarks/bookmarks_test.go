@@ -388,6 +388,10 @@ func TestPathResolution(t *testing.T) {
 	if filepath.Base(mac) != "bookmarks.json" || !strings.Contains(mac, "Application Support") || !strings.Contains(mac, "Leyline") {
 		t.Errorf("darwin path = %q", mac)
 	}
+	win := DefaultPath("windows", getenv(map[string]string{"LOCALAPPDATA": "local"}))
+	if win != filepath.Join("local", "Leyline", "bookmarks.json") {
+		t.Errorf("windows path = %q", win)
+	}
 	if xdg := DefaultPath("linux", getenv(map[string]string{"XDG_DATA_HOME": "/x"})); xdg != "/x/leyline/bookmarks.json" {
 		t.Errorf("xdg path = %q", xdg)
 	}

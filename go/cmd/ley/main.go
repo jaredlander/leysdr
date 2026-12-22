@@ -24,6 +24,7 @@ func main() {
 func run() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	defer cli.EnableConsole(os.Stdout, os.Stderr)()
 	exe, _ := os.Executable()
 	app := &cli.App{Stdout: os.Stdout, Stderr: os.Stderr, Executable: exe}
 	return exitStatus(ctx, app, cli.Execute(ctx, app, os.Args[1:]))

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/pkg/leyline"
 )
 
@@ -183,7 +184,7 @@ func (d *Daemon) Halt() {
 		d.Client = nil
 	}
 	if d.cmd != nil && d.cmd.Process != nil {
-		_ = d.cmd.Process.Signal(os.Interrupt)
+		_ = proc.Terminate(d.cmd.Process.Pid)
 		done := make(chan struct{})
 		go func() { _ = d.cmd.Wait(); close(done) }()
 		select {

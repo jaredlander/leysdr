@@ -18,8 +18,9 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
+
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 )
 
 // answerGrace is how long the app has to answer a command beyond the time the command itself
@@ -1134,9 +1135,9 @@ func openApp(ctx context.Context, l appLaunch) error {
 }
 
 // processAlive reports whether the process exists; signal 0 checks without sending anything.
-func processAlive(pid int) bool { return syscall.Kill(pid, 0) == nil }
+func processAlive(pid int) bool { return proc.Alive(pid) }
 
-func killProcess(pid int) { _ = syscall.Kill(pid, syscall.SIGKILL) } // gone already is fine
+func killProcess(pid int) { _ = proc.Kill(pid) } // gone already is fine
 
 // findAppPID finds the process whose environment holds this control directory, from
 // `ps -E`, which shows the environment of the user's own processes on macOS.

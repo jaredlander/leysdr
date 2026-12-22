@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/reflexive-labs/leysdr/go/internal/fakedaemon"
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/internal/testutil"
 )
 
@@ -363,7 +364,7 @@ func TestDaemonStopPidReused(t *testing.T) {
 	if _, err := os.Stat(pidfile); !os.IsNotExist(err) {
 		t.Fatalf("stale pidfile kept: %v", err)
 	}
-	if syscall.Kill(sleeper, 0) != nil {
+	if !proc.Alive(sleeper) {
 		t.Fatal("stop signalled the process that reused the pid")
 	}
 	// A daemon answering with a different pid: the pidfile is stale, the
@@ -373,7 +374,7 @@ func TestDaemonStopPidReused(t *testing.T) {
 	if out := mustRun(t, sock, "daemon", "stop"); !strings.Contains(out, "stopped") {
 		t.Fatalf("stop with reused pid beside a live daemon: %s", out)
 	}
-	if syscall.Kill(sleeper, 0) != nil {
+	if !proc.Alive(sleeper) {
 		t.Fatal("stop signalled the process that reused the pid")
 	}
 	if _, _, err := run(t, t.Context(), sock, "daemon", "status"); exitCode(err) != ExitNotRunning {

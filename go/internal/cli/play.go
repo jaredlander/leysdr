@@ -570,11 +570,14 @@ func playerCommand(app *App) string {
 	return openCommand()
 }
 
-// openCommand is the platform's own opener. `open` on macOS, where the daemon runs; `xdg-open` is
-// the Linux equivalent, for the container the Go clients are developed in.
+// openCommand is the platform's own opener: `open` on macOS, `explorer` on Windows, which hands a
+// file to the program registered for it, and `xdg-open` on Linux.
 func openCommand() string {
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		return "open"
+	case "windows":
+		return "explorer"
 	}
 	return "xdg-open"
 }
