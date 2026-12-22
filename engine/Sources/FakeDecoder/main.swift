@@ -199,7 +199,7 @@ func writeLastAndSleep(frame: Leyline_V1_Frame, seq: UInt64) -> Never {
     rec.kind = "position"
     rec.time = frame.time
     writeDelimited(rec)
-    while true { sleep(3600) }
+    while true { Thread.sleep(forTimeInterval: 3600) }
 }
 
 /// `FAKE_DECODER_SEGMENTS=1` reads SEGMENTED input (decode.proto, InputMode) the way a speech
@@ -301,7 +301,7 @@ func runSegmented() -> Never {
 /// shutdown hangs; the daemon must not wait on it for ever.
 func exitAtEOF() -> Never {
     if ProcessInfo.processInfo.environment["FAKE_DECODER_IGNORE_EOF"] == "1" {
-        while true { sleep(3600) }
+        while true { Thread.sleep(forTimeInterval: 3600) }
     }
     exit(0)
 }

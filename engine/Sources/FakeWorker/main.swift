@@ -230,7 +230,7 @@ final class Inbox: @unchecked Sendable {
 
 // A worker that has stopped reading its input: the daemon's writes fill the pipe and stay there.
 if blocks.first?.first == "deaf" {
-    while true { sleep(60) }
+    while true { Thread.sleep(forTimeInterval: 60) }
 }
 
 let inbox = Inbox()
