@@ -25,17 +25,19 @@
 import PackageDescription
 
 // The gRPC transport. swift-nio-ssl does not build on Windows and the daemon speaks plaintext over
-// a Unix socket, so Windows builds a copy of the transport with its TLS half removed, which
-// scripts/fetch-plaintext-transport.sh puts in .deps (docs/design/windows.md, "The gRPC
-// transport"). LEYLINE_PLAINTEXT_TRANSPORT=1 picks that copy elsewhere, to test it.
+// a Unix socket, so Windows builds a copy of the transport with its TLS half removed, and a copy of
+// SwiftNIO that waits for a full socket. scripts/fetch-patched-packages.sh puts both in .deps
+// (docs/design/windows.md, "The gRPC transport"). LEYLINE_PATCHED_PACKAGES=1 picks them elsewhere,
+// to test them.
 #if os(Windows)
-let plaintextTransport = true
+let patchedPackages = true
 #else
-let plaintextTransport = Context.environment["LEYLINE_PLAINTEXT_TRANSPORT"] == "1"
+let patchedPackages = Context.environment["LEYLINE_PATCHED_PACKAGES"] == "1"
 #endif
-let transport: Package.Dependency = plaintextTransport
-    ? .package(path: ".deps/grpc-swift-nio-transport")
-    : .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.9.2")
+// swift-nio is a dependency of the transport's; naming the copy here puts it in NIO's place for all.
+let transport: [Package.Dependency] = patchedPackages
+    ? [.package(path: ".deps/grpc-swift-nio-transport"), .package(path: ".deps/swift-nio")]
+    : [.package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.9.2")]
 
 let package = Package(
     name: "Leyline",
@@ -49,12 +51,11 @@ let package = Package(
     dependencies: [
         .package(name: "LeylineProto", path: "../swift/LeylineProto"),
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.4.3"),
-        transport,
         .package(url: "https://github.com/grpc/grpc-swift-protobuf.git", from: "2.4.1"),
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.38.1"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.6.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
-    ],
+    ] + transport,
     targets: [
         .target(
             name: "CLeylineOS",

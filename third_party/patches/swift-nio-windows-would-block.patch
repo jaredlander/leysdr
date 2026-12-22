@@ -1,0 +1,52 @@
+diff --git a/Sources/NIOPosix/BSDSocketAPIWindows.swift b/Sources/NIOPosix/BSDSocketAPIWindows.swift
+index 02390bc..2285a73 100644
+--- a/Sources/NIOPosix/BSDSocketAPIWindows.swift
++++ b/Sources/NIOPosix/BSDSocketAPIWindows.swift
+@@ -294,7 +294,9 @@ extension NIOBSDSocket {
+     ) throws -> IOResult<size_t> {
+         let iResult: CInt = CNIOWindows_recv(s, buf, CInt(len), 0)
+         if iResult == SOCKET_ERROR {
+-            throw IOError(winsock: WSAGetLastError(), reason: "recv")
++            let lastError = WSAGetLastError()
++            if lastError == WSAEWOULDBLOCK { return .wouldBlock(0) }
++            throw IOError(winsock: lastError, reason: "recv")
+         }
+         return .processed(size_t(iResult))
+     }
+@@ -406,7 +408,9 @@ extension NIOBSDSocket {
+     ) throws -> IOResult<size_t> {
+         let iResult: CInt = CNIOWindows_send(s, buf, CInt(len), 0)
+         if iResult == SOCKET_ERROR {
+-            throw IOError(winsock: WSAGetLastError(), reason: "send")
++            let lastError = WSAGetLastError()
++            if lastError == WSAEWOULDBLOCK { return .wouldBlock(0) }
++            throw IOError(winsock: lastError, reason: "send")
+         }
+         return .processed(size_t(iResult))
+     }
+@@ -420,7 +424,9 @@ extension NIOBSDSocket {
+         let ptr = UnsafeMutablePointer(mutating: iovecs.baseAddress)
+         let result = WSASend(s, ptr, UInt32(iovecs.count), &bytesSent, 0, nil, nil)
+         if result == SOCKET_ERROR {
+-            throw IOError(winsock: WSAGetLastError(), reason: "WSASend")
++            let lastError = WSAGetLastError()
++            if lastError == WSAEWOULDBLOCK { return .wouldBlock(0) }
++            throw IOError(winsock: lastError, reason: "WSASend")
+         }
+         return .processed(Int(bytesSent))
+     }
+diff --git a/Sources/NIOPosix/Windows.swift b/Sources/NIOPosix/Windows.swift
+index 44f07e6..bd7d248 100644
+--- a/Sources/NIOPosix/Windows.swift
++++ b/Sources/NIOPosix/Windows.swift
+@@ -57,7 +57,9 @@ extension NIOCore.Windows {
+     ) throws -> IOResult<Int> {
+         let result = WinSDK.recv(socket, pointer.assumingMemoryBound(to: CChar.self), size, flags)
+         if result == WinSDK.SOCKET_ERROR {
+-            throw IOError(winsock: WSAGetLastError(), reason: "accept")
++            let lastError = WSAGetLastError()
++            if lastError == WSAEWOULDBLOCK { return .wouldBlock(0) }
++            throw IOError(winsock: lastError, reason: "recv")
+         }
+         return .processed(Int(result))
+     }

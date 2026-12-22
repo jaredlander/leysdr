@@ -78,8 +78,8 @@ The Windows app (windows/) links these NuGet packages:
 
   Its download also carries the .NET runtime (MIT), the Swift runtime (Apache-2.0 with the Runtime
   Library Exception) and Microsoft's Visual C++ runtime. The leylined in it is built from
-  grpc-swift-nio-transport as changed by third_party/patches/, which removes its TLS and zlib
-  support.
+  grpc-swift-nio-transport and swift-nio as changed by third_party/patches/, which removes the TLS
+  and zlib support of the first.
 
 Nothing outside engine/ imports copyleft code, and the licence check refuses a dependency that
 would change that.

@@ -417,7 +417,7 @@ index 59df159..1b85272 100644
        )
      }
 diff --git a/Sources/GRPCNIOTransportHTTP2Posix/HTTP2ServerTransport+Posix.swift b/Sources/GRPCNIOTransportHTTP2Posix/HTTP2ServerTransport+Posix.swift
-index 901e978..a34ff0e 100644
+index 901e978..0d5e83a 100644
 --- a/Sources/GRPCNIOTransportHTTP2Posix/HTTP2ServerTransport+Posix.swift
 +++ b/Sources/GRPCNIOTransportHTTP2Posix/HTTP2ServerTransport+Posix.swift
 @@ -20,10 +20,7 @@ internal import NIOCore
@@ -431,7 +431,7 @@ index 901e978..a34ff0e 100644
  
  @available(gRPCSwiftNIOTransport 2.0, *)
  extension HTTP2ServerTransport {
-@@ -94,35 +91,6 @@ extension HTTP2ServerTransport {
+@@ -94,37 +91,7 @@ extension HTTP2ServerTransport {
          HTTP2ServerTransport.ConnectionConfigurator.ConnectionChannel,
          Never
        > {
@@ -465,9 +465,11 @@ index 901e978..a34ff0e 100644
 -        }
 -
          let serverChannel = try await ServerBootstrap(group: self.eventLoopGroup)
-           .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
+-          .serverChannelOption(.socketOption(.so_reuseaddr), value: 1)
            .serverChannelInitializer { channel in
-@@ -137,23 +105,7 @@ extension HTTP2ServerTransport {
+             #if canImport(Darwin)
+             channel.eventLoop.makeCompletedFuture {
+@@ -137,23 +104,7 @@ extension HTTP2ServerTransport {
              #endif
            }
            .bind(to: self.address) { channel in
@@ -492,7 +494,7 @@ index 901e978..a34ff0e 100644
            }
  
          return serverChannel
-@@ -261,27 +213,8 @@ extension HTTP2ServerTransport {
+@@ -261,27 +212,8 @@ extension HTTP2ServerTransport {
            transportSecurity: transportSecurity,
            eventLoopGroup: eventLoopGroup
          )
@@ -522,7 +524,7 @@ index 901e978..a34ff0e 100644
        }
      }
  
-@@ -309,13 +242,6 @@ extension HTTP2ServerTransport {
+@@ -309,13 +241,6 @@ extension HTTP2ServerTransport {
  extension HTTP2ServerTransport.Posix {
    /// Context for Posix TransportSpecific
    public struct Context: ServerContext.TransportSpecific {
@@ -536,7 +538,7 @@ index 901e978..a34ff0e 100644
      public init() {
      }
    }
-@@ -402,7 +328,9 @@ extension ServerBootstrap {
+@@ -402,7 +327,9 @@ extension ServerBootstrap {
        } else if let uds = address.unixDomainSocket {
          return try await self.bind(
            unixDomainSocketPath: uds.path,

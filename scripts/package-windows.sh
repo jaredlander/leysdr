@@ -21,7 +21,7 @@ echo "==> app"
 dotnet publish windows/Leyline.App -c Release -r win-x64 -p:DebugType=none -o "$out"
 
 echo "==> leylined"
-./scripts/fetch-plaintext-transport.sh
+./scripts/fetch-patched-packages.sh
 (cd engine && swift build -c release --product leylined)
 cp "$(cygpath -u "$(cd engine && swift build -c release --show-bin-path)")/leylined.exe" "$out/"
 

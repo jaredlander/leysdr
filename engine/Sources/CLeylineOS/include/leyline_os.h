@@ -59,6 +59,8 @@ int64_t leyos_wall_clock_ns(void);
 void leyos_fine_timers(void);
 /** Raises the calling thread for real-time DSP and audio. */
 void leyos_raise_thread(void);
+/** Names the calling thread for debuggers and profilers. */
+void leyos_name_thread(const char *name);
 /** Calls `handler` from another thread whenever the process is asked to stop: Ctrl-C, Ctrl-Break,
  *  the console closing, or the event `Local\leylined-stop-<pid>` being set, which is how `ley
  *  daemon stop` asks. Returns 0 when the event exists. */

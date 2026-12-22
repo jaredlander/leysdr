@@ -284,4 +284,12 @@ package enum OSProcess {
         leyos_raise_thread()
         #endif
     }
+
+    /// Names the calling thread for the system's own tools, on Windows; the other platforms' calls
+    /// are where they are used.
+    package static func nameThread(_ name: String) {
+        #if os(Windows)
+        leyos_name_thread(name)
+        #endif
+    }
 }

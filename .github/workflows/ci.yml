@@ -176,8 +176,8 @@ jobs:
         with:
           go-version-file: go/go.mod
           cache-dependency-path: go/go.sum
-      - name: gRPC transport without TLS (docs/design/windows.md)
-        run: ./scripts/fetch-plaintext-transport.sh
+      - name: the packages Windows needs changed (docs/design/windows.md)
+        run: ./scripts/fetch-patched-packages.sh
       - name: build
         id: build
         working-directory: engine
@@ -192,7 +192,13 @@ jobs:
       - name: daemon tests
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: engine
-        run: swift test --skip-build --filter '^LeylineDaemonTests\.'
+        # In two halves: SwiftPM passes every test's name to the test program, and all of them are
+        # longer than the 32,767 characters Windows allows a command line.
+        run: |
+          status=0
+          swift test --skip-build --filter '^LeylineDaemonTests\.[A-I]' || status=$?
+          swift test --skip-build --filter '^LeylineDaemonTests\.[^A-I]' || status=$?
+          exit "$status"
       - name: ley driving the Windows-built leylined
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

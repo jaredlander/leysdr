@@ -62,6 +62,11 @@ void leyos_fine_timers(void) { timeBeginPeriod(1); }
 
 void leyos_raise_thread(void) { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST); }
 
+void leyos_name_thread(const char *name) {
+    wchar_t wide[128];
+    if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wide, 128) > 0) SetThreadDescription(GetCurrentThread(), wide);
+}
+
 static void (*stop_handler)(void);
 
 static BOOL WINAPI on_console_event(DWORD event) {

@@ -67,16 +67,22 @@ install` is not available, because it writes a LaunchAgent.
 `grpc-swift-nio-transport` depends on `swift-nio-ssl` for TLS, and `swift-nio-ssl` does not build
 on Windows. The daemon never uses TLS: its transport is a socket on the same machine. So the
 Windows build uses a copy of the package with TLS, zlib compression and Apple's Network.framework
-transport removed. `scripts/fetch-plaintext-transport.sh` fetches the version
-`engine/Package.resolved` pins and applies
-`third_party/patches/grpc-swift-nio-transport-plaintext.patch`; an update of the pin that the patch
-no longer fits fails there. `LEYLINE_PLAINTEXT_TRANSPORT=1` builds with the same copy on Linux.
-SwiftPM removes the package's pin from `engine/Package.resolved` when it builds with the copy;
-restore the file before committing, because the script reads the pin from it.
+transport removed. The patch makes two more changes, both for a Unix socket on Windows:
 
-The patch makes one change that is not a removal: the server does not try to delete a socket file
-left at its path. On Windows that file is a reparse point NIO cannot open, and the daemon has
-already checked it and removed it.
+- The server does not set `SO_REUSEADDR`. Windows refuses that option on a Unix socket, and the
+  daemon then could not listen.
+- The server does not try to delete a socket file left at its path. On Windows that file is a
+  reparse point NIO cannot open, and the daemon has already checked it and removed it.
+
+SwiftNIO is a copy too. On Windows it reports a full send buffer, and a read with nothing to read,
+as an error and closes the connection, so a client that reads slowly would be cut off. The patch
+makes it wait, as it does on the other platforms.
+
+`scripts/fetch-patched-packages.sh` fetches both packages at the versions `engine/Package.resolved`
+pins and applies `third_party/patches/`; an update of a pin that its patch no longer fits fails
+there. `LEYLINE_PATCHED_PACKAGES=1` builds with the same copies on Linux. SwiftPM removes the
+packages' pins from `engine/Package.resolved` when it builds with the copies; restore the file
+before committing.
 
 The Windows build needs Swift 6.3, the first release with which SwiftNIO supports Windows. The
 other platforms stay on the version `../dev/setup.md` states.

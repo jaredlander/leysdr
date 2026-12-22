@@ -304,6 +304,8 @@ package final class CaptureDSPCore: @unchecked Sendable {
         }
         #elseif canImport(Darwin)
         pthread_setname_np("leyline.dsp.\(captureID)")
+        #elseif os(Windows)
+        OSProcess.nameThread("leyline.dsp.\(captureID)")
         #endif
         while running.load(ordering: .relaxed) {
             reportOverrunsIfDue()
