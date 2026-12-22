@@ -8,6 +8,7 @@ import Foundation
 import GRPCCore
 @testable import LeylineServer
 import LeylineProto
+import TestSupport
 import XCTest
 
 /// A registry-hosted virtual device that streams zero blocks from its own thread until stopped and
@@ -102,8 +103,7 @@ final class RebindableDevice: VirtualDevice, @unchecked Sendable {
                 deliver(storage.view(), SampleTime(captureID: captureID, sampleIndex: index))
                 index &+= 4096
                 blocksDelivered.value += 1
-                var ts = timespec(tv_sec: 0, tv_nsec: blockIntervalNs)
-                nanosleep(&ts, nil)
+                pause(microseconds: UInt32(blockIntervalNs / 1000))
             }
             done.signal()
         }

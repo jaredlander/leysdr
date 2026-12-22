@@ -22,6 +22,19 @@ package func testTemporaryDirectory() -> String {
 /// Blocks the calling thread.
 package func pause(microseconds: UInt32) { Thread.sleep(forTimeInterval: Double(microseconds) / 1e6) }
 
+#if os(Windows)
+/// POSIX's names over the process environment, which `ProcessInfo` reads and a child inherits.
+package func setenv(_ name: String, _ value: String, _: Int32) {
+    _ = name.withCString(encodedAs: UTF16.self) { n in
+        value.withCString(encodedAs: UTF16.self) { SetEnvironmentVariableW(n, $0) }
+    }
+}
+
+package func unsetenv(_ name: String) {
+    _ = name.withCString(encodedAs: UTF16.self) { SetEnvironmentVariableW($0, nil) }
+}
+#endif
+
 /// Whether `pid` names a running process.
 package func processExists(_ pid: Int32) -> Bool {
     #if os(Windows)

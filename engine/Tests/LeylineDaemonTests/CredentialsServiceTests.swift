@@ -11,6 +11,7 @@ import GRPCNIOTransportHTTP2
 @testable import LeylineServer
 import LeylineProto
 import SwiftProtobuf
+import TestSupport
 import XCTest
 
 final class CredentialsServiceTests: XCTestCase {

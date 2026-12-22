@@ -4,6 +4,7 @@
 // `startStreaming`, the capture timeline must not (docs/dev/engine-internals.md, "Timebase and anchor").
 
 import Foundation
+import TestSupport
 import XCTest
 @testable import EngineCore
 
@@ -36,8 +37,7 @@ final class RestartingDevice: RadioDevice, @unchecked Sendable {
             while streaming.value {
                 deliver(storage.view(), SampleTime(captureID: captureID, sampleIndex: index))
                 index &+= UInt64(Self.blockSize)
-                var ts = timespec(tv_sec: 0, tv_nsec: 500_000)
-                nanosleep(&ts, nil)
+                pause(microseconds: 500)
             }
             done.signal()
         }
