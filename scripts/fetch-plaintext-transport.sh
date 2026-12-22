@@ -16,8 +16,8 @@ url=https://github.com/grpc/grpc-swift-nio-transport.git
 
 # The pin is three lines after its identity; tr is for a checkout with CRLF line endings.
 version="$(tr -d '\r' < "$root/engine/Package.resolved" | grep -A 8 '"identity" : "grpc-swift-nio-transport"' \
-  | sed -n 's/.*"version" : "\(.*\)".*/\1/p' | head -1)"
-[[ -n "$version" ]] || { echo "fetch-plaintext-transport: no pin in engine/Package.resolved" >&2; exit 1; }
+  | sed -n 's/.*"version" : "\(.*\)".*/\1/p' | head -1 || true)"
+[[ -n "$version" ]] || { echo "fetch-plaintext-transport: engine/Package.resolved has no grpc-swift-nio-transport pin; a build with the copy removes it: git checkout origin/main -- engine/Package.resolved" >&2; exit 1; }
 
 stamp="$version $(git hash-object "$patch")"
 if [[ -f "$dest/.stamp" && "$(cat "$dest/.stamp")" == "$stamp" ]]; then

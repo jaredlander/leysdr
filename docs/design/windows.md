@@ -71,6 +71,8 @@ transport removed. `scripts/fetch-plaintext-transport.sh` fetches the version
 `engine/Package.resolved` pins and applies
 `third_party/patches/grpc-swift-nio-transport-plaintext.patch`; an update of the pin that the patch
 no longer fits fails there. `LEYLINE_PLAINTEXT_TRANSPORT=1` builds with the same copy on Linux.
+SwiftPM removes the package's pin from `engine/Package.resolved` when it builds with the copy;
+restore the file before committing, because the script reads the pin from it.
 
 The patch makes one change that is not a removal: the server does not try to delete a socket file
 left at its path. On Windows that file is a reparse point NIO cannot open, and the daemon has
