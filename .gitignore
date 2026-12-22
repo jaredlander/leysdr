@@ -3,6 +3,7 @@
 
 # SwiftPM / Xcode
 engine/.build/
+engine/.deps/
 swift/LeylineProto/.build/
 engine/Package.resolved.bak
 .swiftpm/
@@ -53,6 +54,12 @@ evals/runs/
 # The app package's build products and the assembled bundle (scripts/bundle-app.sh)
 app/.build/
 app/dist/
+
+# The Windows app's build products
+windows/**/bin/
+windows/**/obj/
+windows/dist/
+windows/pictures/
 
 # Releases (scripts/release.sh): every version's DMG stays here, because the appcast lists them
 /dist/

@@ -5,6 +5,9 @@
 // day. Capture anchors, recording and job times and record-store times go through `nowNs()`;
 // retention, rate limits and idle timers measure real elapsed time with `realNowNs()`.
 
+#if os(Windows)
+import CLeylineOS
+#endif
 import Foundation
 import Synchronization
 
@@ -15,9 +18,13 @@ package enum WallClock {
     /// CLOCK_REALTIME in nanoseconds, unshifted.
     @inline(__always)
     package static func realNowNs() -> Int64 {
+        #if os(Windows)
+        return leyos_wall_clock_ns()
+        #else
         var ts = timespec()
         clock_gettime(CLOCK_REALTIME, &ts)
         return Int64(ts.tv_sec) * 1_000_000_000 + Int64(ts.tv_nsec)
+        #endif
     }
 
     /// The daemon's wall clock in nanoseconds: CLOCK_REALTIME plus the `--wall-clock` offset.

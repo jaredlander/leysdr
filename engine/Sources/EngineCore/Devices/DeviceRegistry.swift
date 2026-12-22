@@ -951,7 +951,7 @@ package actor DefaultDeviceRegistry: DeviceRegistry {
     private func logProbeFailure(_ d: DeviceDescriptor, call: String, rc: Int32, first: Bool, nextMs: Int) {
         let holder = USBHolder(features: d.features)
         let who: String
-        if let holder, holder.pid == getpid() {
+        if let holder, holder.pid == OSProcess.id {
             who = "this daemon's own stale handle"
         } else if let holder {
             who = "\(holder.name) (pid \(holder.pid))"
@@ -975,7 +975,7 @@ package actor DefaultDeviceRegistry: DeviceRegistry {
         let holder = holderLookup(d.serial, d.driver)
         d.features[USBHolder.nameFeature] = holder.map { .text($0.name) }
         d.features[USBHolder.pidFeature] = holder.map { .integer(Int64($0.pid)) }
-        let own = getpid()
+        let own = OSProcess.id
         if holder?.pid == own, previous.flatMap({ USBHolder(features: $0.features) })?.pid != own {
             DefaultDeviceRegistry.logger.warning(
                 "radio \(d.serial) (\(d.model)): the daemon itself (pid \(own)) holds a stale handle on it, so nothing can open it; restarting the daemon or replugging the radio clears it")

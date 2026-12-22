@@ -3,6 +3,7 @@
 // The daemon's stop path: what runs after a signal, and in which task; and the one-daemon-per-socket
 // lock.
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
@@ -86,7 +87,7 @@ final class DaemonLifecycleTests: XCTestCase {
             XCTFail("a second daemon served the same socket")
         } catch let e as EngineError {
             XCTAssertEqual(e.code, EngineError.Code.socketInUse)
-            XCTAssertEqual(e.message, "another leylined (pid \(getpid())) is serving \(dir)/d.sock")
+            XCTAssertEqual(e.message, "another leylined (pid \(OSProcess.id)) is serving \(dir)/d.sock")
         }
         XCTAssertTrue(Daemon.socketIsLive(path: dir + "/d.sock"), "the refused daemon disturbed the first one's socket")
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir + "/leylined.pid"), "the refused daemon removed the pidfile")

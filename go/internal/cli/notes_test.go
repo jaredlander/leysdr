@@ -4,6 +4,7 @@ package cli
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestNotesAppendShowListPathDelete(t *testing.T) {
 	if len(listed.Resources) != 1 || listed.Resources[0].URI != "ley://notes/gmrs-log.md" || listed.Resources[0].Kind != "NOTE" {
 		t.Errorf("--json is the ListResourcesResponse of NOTE resources: %+v", listed)
 	}
-	if path := mustRun(t, sock, "notes", "path", "gmrs-log.md"); !strings.HasSuffix(path, "/notes/gmrs-log.md\n") {
+	if path := mustRun(t, sock, "notes", "path", "gmrs-log.md"); !strings.HasSuffix(filepath.ToSlash(path), "/notes/gmrs-log.md\n") {
 		t.Errorf("path prints the file, got %q", path)
 	}
 	mustRun(t, sock, "notes", "delete", "gmrs-log.md", "--yes")

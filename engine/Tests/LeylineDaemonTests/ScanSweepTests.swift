@@ -13,6 +13,7 @@ import EngineCore
 import Foundation
 @testable import LeylineServer
 import LeylineProto
+import TestSupport
 import XCTest
 
 /// A radio that can be tuned anywhere and generates the band it is pointed at.
@@ -123,8 +124,7 @@ final class SyntheticBandDevice: VirtualDevice, @unchecked Sendable {
                 let due = started + Double(index) / Double(Self.rate)
                 let ahead = due - Date().timeIntervalSinceReferenceDate
                 if ahead > 0 {
-                    var ts = timespec(tv_sec: 0, tv_nsec: Int(ahead * 1e9))
-                    nanosleep(&ts, nil)
+                    pause(microseconds: UInt32(ahead * 1e6))
                 }
             }
             done.signal()

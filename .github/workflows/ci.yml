@@ -89,6 +89,12 @@ jobs:
       # tested here too; the SwiftUI target is declared only on macOS.
       - name: app façade (format lint, unit tests, then against the Linux-built leylined)
         run: make app-lint app-test app-e2e
+      # The Windows app's client library has no window in it, so its session is tested here too.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Windows app's client library (format, unit tests, then against the Linux-built leylined)
+        run: make windows-lint windows-test
 
   swift-macos:
     name: engine on macOS (the product)
@@ -129,6 +135,134 @@ jobs:
         run: |
           REQUIRE_SWIFT=1 ./scripts/gen-proto.sh
           git diff --exit-code -- swift/LeylineProto/Sources go/gen
+
+  go-windows:
+    name: Go clients on Windows
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: build and vet
+        working-directory: go
+        run: |
+          go build ./...
+          go vet ./...
+      - name: test
+        working-directory: go
+        # Every package but leyshots, which photographs the Mac app and runs only on a Mac.
+        shell: bash
+        run: go list ./... | grep -v /cmd/leyshots | xargs go test
+
+  swift-windows:
+    name: engine on Windows
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # SwiftPM's checkouts go deeper than Windows' 260 characters.
+      - run: git config --system core.longpaths true
+      - uses: actions/checkout@v7
+      # Newer than the other jobs': the first release SwiftNIO supports on Windows.
+      - uses: ./.github/actions/setup-swift-windows
+        with:
+          version: "6.3.3"
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go/go.mod
+          cache-dependency-path: go/go.sum
+      - name: the packages Windows needs changed (docs/design/windows.md)
+        run: ./scripts/fetch-patched-packages.sh
+      - name: build
+        id: build
+        working-directory: engine
+        run: swift build --build-tests
+      - name: ley, the decoders and the fixtures
+        run: |
+          (cd go && go build -o bin/ ./cmd/...)
+          go/bin/leyfix generate --out fixtures --duration 1
+          # A weather alert outlasts a second, so the set above leaves it out.
+          go/bin/leyfix generate --out fixtures --duration 2 --only same_alert
+      - name: engine tests
+        working-directory: engine
+        run: swift test --skip-build --filter '^EngineCoreTests\.'
+      - name: daemon tests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: engine
+        # In two halves: SwiftPM passes every test's name to the test program, and all of them are
+        # longer than the 32,767 characters Windows allows a command line.
+        run: |
+          status=0
+          swift test --skip-build --filter '^LeylineDaemonTests\.[A-I]' || status=$?
+          swift test --skip-build --filter '^LeylineDaemonTests\.[^A-I]' || status=$?
+          exit "$status"
+      - name: ley driving the Windows-built leylined
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          daemon="$(cygpath -m "$(cd engine && swift build --show-bin-path)")/leylined.exe"
+          root="$(cygpath -m "$PWD")"
+          cd go && PATH="$PWD/bin:$PATH" LEYLINED_BIN="$daemon" LEY_BIN="$root/go/bin/ley.exe" LEYLINE_DECODERS="$root/decoders" \
+            go test -count=1 -v ./internal/e2e/...
+      - uses: actions/setup-dotnet@v6
+        if: ${{ !cancelled() }}
+        with:
+          dotnet-version: "10.0.x"
+      - name: the app's session against the Windows-built leylined
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          daemon="$(cygpath -m "$(cd engine && swift build --show-bin-path)")/leylined.exe"
+          LEYLINED_BIN="$daemon" dotnet run --project windows/Leyline.Client.Tests
+      # The folder people download, then the app in it worked as a person works it, with no Swift
+      # toolchain on the PATH: a runtime DLL the folder lacks fails here.
+      - name: package
+        id: package
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: ./scripts/package-windows.sh
+      - name: the packaged app starts its engine and tunes
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        shell: powershell
+        run: |
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -notmatch 'Swift' }) -join ';'
+          $app = (Get-ChildItem windows/dist -Directory).FullName
+          ./windows/smoke.ps1 -App $app -Fixture fixtures/nfm_tone.cf32 -Pictures windows/pictures
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        with:
+          name: Leyline-windows-x64
+          path: |
+            windows/dist/*.zip
+            windows/pictures
+
+  windows-app:
+    name: Windows app
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: client library
+        run: dotnet run --project windows/Leyline.Client.Tests
+      - name: app
+        run: dotnet publish windows/Leyline.App -c Release -r win-x64 -o windows/dist/app
+      - name: the window opens and its controls have names
+        shell: powershell
+        run: ./windows/smoke.ps1 -App windows/dist/app -Pictures windows/pictures
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: windows-app-pictures
+          path: windows/pictures
+          if-no-files-found: ignore
 
   # CONTRIBUTING.md asks for a Developer Certificate of Origin sign-off on every commit.
   dco:

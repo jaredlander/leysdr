@@ -1,0 +1,19 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Everything the Windows app does that is not drawing: plain .NET, so it is tested on Linux. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.37.1" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Generated at build time from the one contract; nothing generated is checked in. -->
+    <Protobuf Include="..\..\proto\leyline\v1\*.proto" ProtoRoot="..\..\proto" GrpcServices="Client" />
+    <EmbeddedResource Include="..\..\app\Sources\LeylineClient\Resources\bands.json" LogicalName="bands.json" />
+    <InternalsVisibleTo Include="Leyline.Client.Tests" />
+  </ItemGroup>
+</Project>

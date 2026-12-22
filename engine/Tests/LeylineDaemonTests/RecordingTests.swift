@@ -4,6 +4,7 @@
 // with synthetic transitions and no DSP, retention, and the restart repair. The parts that need a
 // radio signal are `RecordingJobTests`; these need nothing at all.
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
@@ -11,7 +12,7 @@ import XCTest
 
 final class RecordingTests: XCTestCase {
     private func tempDir(_ name: String) throws -> String {
-        let dir = NSTemporaryDirectory() + "leyline-\(name)-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+        let dir = testTemporaryDirectory() + "leyline-\(name)-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }

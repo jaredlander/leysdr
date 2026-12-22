@@ -5,6 +5,7 @@ import Foundation
 @testable import LeylineServer
 import Synchronization
 import LeylineProto
+import TestSupport
 import XCTest
 
 /// What the bulk plane guarantees about the last bytes of a stream: a frame spans exactly the
@@ -67,7 +68,7 @@ final class BulkStreamDrainTests: XCTestCase {
             let capture = CaptureID()
             let storage = SampleStorage(capacity: perBlock, format: .f32)
             for block in 0..<blocks {
-                while block * perBlock - consumed.load(ordering: .relaxed) > 8192 { sched_yield() }
+                while block * perBlock - consumed.load(ordering: .relaxed) > 8192 { yieldThread() }
                 audio.sink.write(storage.view(count: perBlock),
                                  at: SampleTime(captureID: capture, sampleIndex: UInt64(block * perBlock * 50)))
             }

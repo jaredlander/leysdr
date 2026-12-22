@@ -294,6 +294,7 @@ package final class CaptureDSPCore: @unchecked Sendable {
     }
 
     private func loop() {
+        OSProcess.raiseThread()
         // Foundation's Thread.name is not visible to the kernel on Linux; name the pthread as well
         // (Linux caps names at 15 bytes) so `ps -T` / Instruments show it.
         #if os(Linux)
@@ -303,6 +304,8 @@ package final class CaptureDSPCore: @unchecked Sendable {
         }
         #elseif canImport(Darwin)
         pthread_setname_np("leyline.dsp.\(captureID)")
+        #elseif os(Windows)
+        OSProcess.nameThread("leyline.dsp.\(captureID)")
         #endif
         while running.load(ordering: .relaxed) {
             reportOverrunsIfDue()

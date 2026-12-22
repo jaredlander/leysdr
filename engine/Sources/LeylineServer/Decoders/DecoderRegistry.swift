@@ -109,12 +109,8 @@ struct DecoderRegistry: Sendable {
     /// The manifest's `executable` as a path relative to the plugin's directory, else a name in
     /// the program directories or on `PATH`. An absolute path is taken as it stands.
     private func resolve(_ executable: String, in directory: String) -> String? {
-        let fm = FileManager.default
-        if executable.hasPrefix("/") {
-            return fm.isExecutableFile(atPath: executable) ? executable : nil
-        }
-        let local = directory + "/" + executable
-        if fm.isExecutableFile(atPath: local) { return local }
+        if OSProcess.isAbsolute(executable) { return ProgramLocator.executable(at: executable) }
+        if let local = ProgramLocator.executable(at: directory + "/" + executable) { return local }
         return ProgramLocator(directories: programDirectories).find(executable)
     }
 }

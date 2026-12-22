@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<Window
+    x:Class="Leyline.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:client="using:Leyline.Client"
+    xmlns:local="using:Leyline.App"
+    Title="Leyline">
+  <Grid x:Name="Root" Background="{StaticResource Chrome}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <InfoBar x:Name="NoticeBar" Severity="Warning" IsOpen="False" />
+
+    <!-- The radio, the frequency and what to do with it. -->
+    <Grid Grid.Row="1" Padding="12,8" ColumnSpacing="8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <ComboBox
+          x:Name="DeviceBox"
+          MinWidth="190"
+          PlaceholderText="No radio"
+          AutomationProperties.Name="Radio" />
+      <Button Grid.Column="1" AutomationProperties.Name="Add a radio" ToolTipService.ToolTip="Add a radio">
+        <SymbolIcon Symbol="Add" />
+        <Button.Flyout>
+          <Flyout x:Name="AddFlyout">
+            <StackPanel Width="280" Spacing="8">
+              <TextBlock TextWrapping="Wrap" Text="Radios on USB appear by themselves. A radio on another computer needs rtl_tcp running there." />
+              <TextBox x:Name="RemoteBox" Header="rtl_tcp address" PlaceholderText="192.168.1.20:1234" />
+              <Button x:Name="RemoteButton" Content="Connect" />
+              <Button x:Name="FileButton" Content="Play an IQ file as a radio…" />
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+      <SelectorBar x:Name="Pages" Grid.Column="2" HorizontalAlignment="Center">
+        <SelectorBarItem x:Name="RadioPage" Text="Radio" IsSelected="True" />
+        <SelectorBarItem x:Name="RecordingsPage" Text="Recordings" />
+      </SelectorBar>
+      <TextBox
+          x:Name="FrequencyBox"
+          Grid.Column="3"
+          Width="150"
+          FontSize="18"
+          PlaceholderText="146.520"
+          AutomationProperties.Name="Frequency in megahertz"
+          ToolTipService.ToolTip="Megahertz, or a number with k, M or G. Enter tunes." />
+      <ComboBox x:Name="ModeBox" Grid.Column="4" MinWidth="90" AutomationProperties.Name="Mode" />
+      <Button x:Name="ListenButton" Grid.Column="5" Content="Listen" Style="{StaticResource AccentButtonStyle}" />
+      <ToggleButton x:Name="RecordButton" Grid.Column="6" Content="Record" />
+    </Grid>
+
+    <Grid x:Name="RadioPanel" Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="190" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="250" />
+      </Grid.ColumnDefinitions>
+      <ListView
+          x:Name="BandList"
+          SelectionMode="None"
+          IsItemClickEnabled="True"
+          AutomationProperties.Name="Bands">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="client:Band">
+            <TextBlock Text="{x:Bind Name}" />
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+      <local:SpectrumView x:Name="Spectrum" Grid.Column="1" />
+      <ScrollViewer Grid.Column="2">
+        <StackPanel Padding="16,8" Spacing="16">
+          <StackPanel Spacing="4">
+            <TextBlock x:Name="LevelText" Text="No signal level yet" Foreground="{StaticResource Quiet}" />
+            <ProgressBar x:Name="LevelBar" Minimum="-120" Maximum="0" Value="-120" AutomationProperties.Name="Signal level" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <Slider x:Name="SquelchSlider" Header="Squelch" Minimum="-120" Maximum="0" StepFrequency="1" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="SquelchAuto" Content="From the noise" />
+              <ToggleButton x:Name="SquelchOff" Content="Off" />
+            </StackPanel>
+          </StackPanel>
+          <NumberBox
+              x:Name="WidthBox"
+              Header="Bandwidth, kHz"
+              Minimum="0.1"
+              SmallChange="0.5"
+              LargeChange="5"
+              SpinButtonPlacementMode="Compact" />
+          <StackPanel Spacing="4">
+            <Slider x:Name="VolumeSlider" Header="Volume" Minimum="0" Maximum="100" />
+            <ToggleButton x:Name="MuteButton" Content="Mute" />
+          </StackPanel>
+          <StackPanel x:Name="GainPanel" Spacing="8" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <Grid x:Name="RecordingsPanel" Grid.Row="2" Visibility="Collapsed" Padding="16,0">
+      <TextBlock
+          x:Name="NoRecordings"
+          HorizontalAlignment="Center"
+          VerticalAlignment="Center"
+          Foreground="{StaticResource Quiet}"
+          Text="No recordings. Record keeps what you hear, from the Radio page." />
+      <ListView x:Name="RecordingList" SelectionMode="Single" AutomationProperties.Name="Recordings">
+        <ListView.ItemContainerStyle>
+          <Style TargetType="ListViewItem" BasedOn="{StaticResource DefaultListViewItemStyle}">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          </Style>
+        </ListView.ItemContainerStyle>
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="client:RecordingRow">
+            <Grid Padding="0,8" ColumnSpacing="8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <StackPanel>
+                <TextBlock Text="{x:Bind Title}" />
+                <TextBlock Text="{x:Bind Detail}" FontSize="12" Foreground="{StaticResource Quiet}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Play" IsEnabled="{x:Bind IsAudio}" Tag="{x:Bind}" Click="OnPlay" />
+              <Button Grid.Column="2" Content="Show in Explorer" Tag="{x:Bind}" Click="OnShow" />
+              <Button Grid.Column="3" Content="Delete…" Tag="{x:Bind}" Click="OnDelete" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+    </Grid>
+
+    <Grid Grid.Row="3" Padding="12,4" ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock x:Name="StatusText" FontSize="12" Foreground="{StaticResource Quiet}" TextTrimming="CharacterEllipsis" />
+      <HyperlinkButton x:Name="StopPlaying" Grid.Column="1" Padding="4,0" Content="Stop playing" Visibility="Collapsed" />
+    </Grid>
+  </Grid>
+</Window>

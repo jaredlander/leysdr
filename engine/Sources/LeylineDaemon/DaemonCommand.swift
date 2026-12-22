@@ -40,7 +40,7 @@ struct DaemonCommand: AsyncParsableCommand {
     @Option(name: .customLong("rtltcp"), help: "Remote dongle served by rtl_tcp, as host:port, for foreground runs (repeatable; env LEYLINE_RTLTCP, comma-separated). A radio the daemon should keep is attached over the protocol instead, with `ley devices attach`.")
     var rtltcp: [String] = []
 
-    @Option(help: "Directory of decoder plugins (repeatable; env LEYLINE_DECODERS, colon-separated). The platform default is searched next, then a decoders directory beside leylined.")
+    @Option(help: "Directory of decoder plugins (repeatable; env LEYLINE_DECODERS, separated as PATH is). The platform default is searched next, then a decoders directory beside leylined.")
     var decoders: [String] = []
 
     @Option(help: "Where kept decode records are written (platform default otherwise).")
@@ -96,7 +96,12 @@ struct DaemonCommand: AsyncParsableCommand {
                 throw ExitCode(2)
             }
             // A file is fully buffered by default; a log line must reach it when it is written.
+            // Windows' C runtime takes line buffering to mean full buffering, so there it has none.
+            #if os(Windows)
+            setvbuf(stdout, nil, _IONBF, 0)
+            #else
             setvbuf(stdout, nil, _IOLBF, 0)
+            #endif
         }
         if noAudio { SinkFactory.setSilenced(true) }
         if let wallClock {
@@ -142,14 +147,17 @@ struct DaemonCommand: AsyncParsableCommand {
         config.hideTestDecoders = hideTestDecoders
         config.heldTestRadios = heldRadios
         let daemon = Daemon(config: config)
+        #if !os(Windows)
         // A write to a socket whose peer vanished (rtl_tcp dying mid-command) must be an error
-        // return, never a process-killing SIGPIPE.
+        // return, never a process-killing SIGPIPE. Windows has no such signal.
         signal(SIGPIPE, SIG_IGN)
-        let signals = SignalWatcher([SIGTERM, SIGINT])
+        #endif
+        OSProcess.prepareForRealTime()
+        let stop = StopRequests()
         do {
             try await serveUntilStopped(
                 serve: { try await daemon.run() },
-                stopRequested: { await signals.wait() },
+                stopRequested: { await stop.wait() },
                 teardown: { await daemon.shutdown() }
             )
         } catch let e as EngineError where e.code == EngineError.Code.socketInUse {

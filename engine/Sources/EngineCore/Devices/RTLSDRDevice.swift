@@ -279,7 +279,8 @@ package final class RTLSDRDevice: RadioDevice, @unchecked Sendable {
     /// `tunerInfo` keyed by the raw librtlsdr enum value — the numbering rtl_tcp puts in its header
     /// (0 unknown, 1 E4000, 2 FC0012, 3 FC0013, 4 FC2580, 5 R820T, 6 R828D).
     static func tunerInfo(code: UInt32) -> (name: String, ranges: [FrequencyRange]) {
-        tunerInfo(rtlsdr_tuner(rawValue: code))
+        // The enum is signed on Windows and unsigned elsewhere, and the code is off the network.
+        tunerInfo(rtlsdr_tuner(rawValue: .init(truncatingIfNeeded: code)))
     }
 
     /// Gain tables librtlsdr hard-codes per tuner (rtl-sdr.c `rtlsdr_get_tuner_gains`), in dB.

@@ -23,6 +23,7 @@ const SocketEnv = "LEYLINE_SOCKET"
 
 // DefaultSocketPath returns the daemon's UDS path for this user. LEYLINE_SOCKET
 // overrides; otherwise macOS uses ~/Library/Application Support/Leyline/leyline.sock,
+// Windows uses %LOCALAPPDATA%\Leyline\leyline.sock,
 // and other platforms use $XDG_RUNTIME_DIR/leyline.sock or /tmp/leyline-<uid>.sock.
 func DefaultSocketPath() string {
 	return defaultSocketPath(runtime.GOOS, os.Getenv)
@@ -34,6 +35,9 @@ func defaultSocketPath(goos string, getenv func(string) string) string {
 	}
 	if goos == "darwin" {
 		return filepath.Join(homeDir(), "Library", "Application Support", "Leyline", "leyline.sock")
+	}
+	if goos == "windows" {
+		return filepath.Join(windowsDataDir(getenv), "leyline.sock")
 	}
 	if dir := getenv("XDG_RUNTIME_DIR"); dir != "" {
 		return filepath.Join(dir, "leyline.sock")
@@ -75,6 +79,16 @@ func LogPathFor(socket string) string {
 // sibling is socket's directory joined with its base name, extension replaced by ext.
 func sibling(socket, ext string) string {
 	return filepath.Join(filepath.Dir(socket), strings.TrimSuffix(filepath.Base(socket), filepath.Ext(socket))+ext)
+}
+
+// windowsDataDir is Leyline's directory in this person's local application data. %LOCALAPPDATA% is
+// readable by them alone, which is what keeps the socket theirs.
+func windowsDataDir(getenv func(string) string) string {
+	dir := getenv("LOCALAPPDATA")
+	if dir == "" {
+		dir = filepath.Join(homeDir(), "AppData", "Local")
+	}
+	return filepath.Join(dir, "Leyline")
 }
 
 func homeDir() string {

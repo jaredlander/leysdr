@@ -65,5 +65,21 @@ The Go clients (ley and the github.com/reflexive-labs/leysdr/go/pkg/leyline libr
   The NOTICE files google.golang.org/grpc and gopkg.in/yaml.v3 distribute are reproduced as
   third_party/licenses/go_<module>.NOTICE.txt, as their licence requires.
 
+The Windows app (windows/) links these NuGet packages:
+
+  BSD-3-Clause  Google.Protobuf, Microsoft.Web.WebView2
+  Apache-2.0    Grpc.Core.Api, Grpc.Net.Client, Grpc.Net.Common
+  MIT           Microsoft.Extensions.DependencyInjection.Abstractions,
+                Microsoft.Extensions.Logging.Abstractions
+  Microsoft     Microsoft.WindowsAppSDK.Base, Microsoft.WindowsAppSDK.Foundation,
+  terms         Microsoft.WindowsAppSDK.InteractiveExperiences, Microsoft.WindowsAppSDK.WinUI
+                (redistributable with an application for Windows; the text is
+                third_party/licenses/nuget_microsoft.windowsappsdk.txt)
+
+  Its download also carries the .NET runtime (MIT), the Swift runtime (Apache-2.0 with the Runtime
+  Library Exception) and Microsoft's Visual C++ runtime. The leylined in it is built from
+  grpc-swift-nio-transport and swift-nio as changed by third_party/patches/, which removes the TLS
+  and zlib support of the first.
+
 Nothing outside engine/ imports copyleft code, and the licence check refuses a dependency that
 would change that.

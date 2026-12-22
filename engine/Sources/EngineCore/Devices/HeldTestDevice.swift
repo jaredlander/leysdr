@@ -65,7 +65,7 @@ package final class HeldTestDevice: VirtualDevice, @unchecked Sendable {
     private var _descriptor: DeviceDescriptor
 
     /// `index` tells two radios of one model apart: it is the serial's number.
-    package init(spec: Spec, index: Int, ownPID: Int32 = getpid()) {
+    package init(spec: Spec, index: Int, ownPID: Int32 = OSProcess.id) {
         self.spec = spec
         var features: [String: FeatureValue] = [
             "held_externally": .flag(true),

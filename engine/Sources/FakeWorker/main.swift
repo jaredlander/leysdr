@@ -54,6 +54,7 @@
 // played, `turn <id> calls <n>`. With `resume` it reads that file first and goes on from it: the
 // next turn plays the block after the last one played, and call ids count on from the last.
 
+import EngineCore
 import Foundation
 import LeylineProto
 import SwiftProtobuf
@@ -63,8 +64,7 @@ func readExactly(_ n: Int) -> [UInt8]? {
     out.reserveCapacity(n)
     var chunk = [UInt8](repeating: 0, count: max(n, 1))
     while out.count < n {
-        let got = chunk.withUnsafeMutableBytes { read(0, $0.baseAddress, n - out.count) }
-        if got < 0 && errno == EINTR { continue }
+        let got = chunk.withUnsafeMutableBytes { OSFile.read(0, $0.baseAddress!, n - out.count) }
         guard got > 0 else { return nil }
         out.append(contentsOf: chunk[0..<got])
     }
@@ -98,8 +98,7 @@ func writeDelimited(_ message: any Message) {
     out.append(contentsOf: body)
     var offset = 0
     while offset < out.count {
-        let written = out.withUnsafeBytes { write(1, $0.baseAddress!.advanced(by: offset), out.count - offset) }
-        if written < 0 && errno == EINTR { continue }
+        let written = out.withUnsafeBytes { OSFile.write(1, $0.baseAddress!.advanced(by: offset), out.count - offset) }
         guard written > 0 else { exit(4) }
         offset += written
     }
@@ -160,7 +159,7 @@ func noteTurn(_ turnID: String) {
 }
 
 if let dump = environment["FAKE_WORKER_DUMP"] {
-    var lines = ["pid=\(getpid())", "last4=\(lastFour)", "argv=\(arguments.joined(separator: " "))",
+    var lines = ["pid=\(OSProcess.id)", "last4=\(lastFour)", "argv=\(arguments.joined(separator: " "))",
                  "start.conversation=\(start.conversationID)", "start.provider=\(start.provider)",
                  "start.model=\(start.model)", "start.endpoint=\(start.endpoint)", "start.socket=\(start.socket)",
                  "start.view_tools=\(start.viewTools.map(\.name).joined(separator: ","))",
@@ -231,7 +230,7 @@ final class Inbox: @unchecked Sendable {
 
 // A worker that has stopped reading its input: the daemon's writes fill the pipe and stay there.
 if blocks.first?.first == "deaf" {
-    while true { sleep(60) }
+    while true { Thread.sleep(forTimeInterval: 60) }
 }
 
 let inbox = Inbox()

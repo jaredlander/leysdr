@@ -13,6 +13,7 @@
 // `InputStream`/`OutputStream`, which cannot be built from the process's own pipes; the bytes are
 // protobuf's delimited convention either way.
 
+import EngineCore
 import Foundation
 import LeylineProto
 import SwiftProtobuf
@@ -22,8 +23,7 @@ func readExactly(_ n: Int) -> [UInt8]? {
     out.reserveCapacity(n)
     var chunk = [UInt8](repeating: 0, count: n)
     while out.count < n {
-        let got = chunk.withUnsafeMutableBytes { read(0, $0.baseAddress, n - out.count) }
-        if got < 0 && errno == EINTR { continue }
+        let got = chunk.withUnsafeMutableBytes { OSFile.read(0, $0.baseAddress!, n - out.count) }
         guard got > 0 else { return nil }
         out.append(contentsOf: chunk[0..<got])
     }
@@ -57,15 +57,14 @@ func writeDelimited(_ message: any Message) {
     out.append(contentsOf: body)
     var offset = 0
     while offset < out.count {
-        let written = out.withUnsafeBytes { write(1, $0.baseAddress!.advanced(by: offset), out.count - offset) }
-        if written < 0 && errno == EINTR { continue }
+        let written = out.withUnsafeBytes { OSFile.write(1, $0.baseAddress!.advanced(by: offset), out.count - offset) }
         guard written > 0 else { exit(4) }
         offset += written
     }
 }
 
 if let ms = ProcessInfo.processInfo.environment["FAKE_DECODER_SLEEP_MS"], let n = UInt32(ms) {
-    usleep(n * 1000)
+    Thread.sleep(forTimeInterval: Double(n) / 1000)
 }
 
 /// `LEYLINE_KEY_ON_STDIN=1`, which the daemon sets when it sends a key, reads the credential
@@ -200,7 +199,7 @@ func writeLastAndSleep(frame: Leyline_V1_Frame, seq: UInt64) -> Never {
     rec.kind = "position"
     rec.time = frame.time
     writeDelimited(rec)
-    while true { sleep(3600) }
+    while true { Thread.sleep(forTimeInterval: 3600) }
 }
 
 /// `FAKE_DECODER_SEGMENTS=1` reads SEGMENTED input (decode.proto, InputMode) the way a speech
@@ -302,7 +301,7 @@ func runSegmented() -> Never {
 /// shutdown hangs; the daemon must not wait on it for ever.
 func exitAtEOF() -> Never {
     if ProcessInfo.processInfo.environment["FAKE_DECODER_IGNORE_EOF"] == "1" {
-        while true { sleep(3600) }
+        while true { Thread.sleep(forTimeInterval: 3600) }
     }
     exit(0)
 }

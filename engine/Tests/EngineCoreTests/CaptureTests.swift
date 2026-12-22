@@ -2,6 +2,7 @@
 
 import Foundation
 import Synchronization
+import TestSupport
 import XCTest
 @testable import EngineCore
 
@@ -46,8 +47,7 @@ final class BurstDevice: RadioDevice, @unchecked Sendable {
                 deliver(storage.view(), SampleTime(captureID: captureID, sampleIndex: index))
                 index &+= UInt64(blockSize)
                 // Pace lightly so the 64-slot ring never fills.
-                var ts = timespec(tv_sec: 0, tv_nsec: 200_000)
-                nanosleep(&ts, nil)
+                pause(microseconds: 200)
             }
             done.signal()
         }

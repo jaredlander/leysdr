@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Leyline</AssemblyName>
+    <RootNamespace>Leyline.App</RootNamespace>
+    <UseWinUI>true</UseWinUI>
+    <Platforms>x64</Platforms>
+    <Platform Condition="'$(Platform)' == '' or '$(Platform)' == 'AnyCPU'">x64</Platform>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Restores and type-checks anywhere; the XAML compiler runs only on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- A folder with everything in it: no installer, no runtime to fetch first. -->
+    <!-- Not for an MSIX: without it publish leaves out Leyline.pri, and the app cannot find its XAML. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <!-- One number for the engine, ley and the app (AGENTS.md, "Versioning"). -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\VERSION').Trim())</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The window and nothing else: the whole Windows App SDK also brings its AI and widget parts. -->
+    <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.7.2" />
+    <ProjectReference Include="..\Leyline.Client\Leyline.Client.csproj" />
+  </ItemGroup>
+</Project>

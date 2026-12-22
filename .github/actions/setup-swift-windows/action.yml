@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+name: setup-swift-windows
+description: >-
+  Install a Swift release for Windows from swift.org, refused unless its Authenticode signature is
+  valid and the Swift project's. A composite action, for the reasons setup-swift gives.
+inputs:
+  version:
+    description: Swift release, for example 6.3.3.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $name = "swift-$env:VERSION-RELEASE"
+        $installer = Join-Path $env:RUNNER_TEMP "$name-windows10.exe"
+        curl.exe -fsSL --retry 5 --retry-all-errors -o $installer "https://download.swift.org/swift-$env:VERSION-release/windows10/$name/$name-windows10.exe"
+        if ($LASTEXITCODE -ne 0) { throw "the download failed" }
+        $signature = Get-AuthenticodeSignature $installer
+        Write-Host "signed by $($signature.SignerCertificate.Subject)"
+        if ($signature.Status -ne 'Valid') { throw "the installer's signature is $($signature.Status)" }
+        $setup = Start-Process $installer -ArgumentList '/quiet', '/norestart' -Wait -PassThru
+        if ($setup.ExitCode -notin 0, 3010) { throw "the installer exited $($setup.ExitCode)" }
+        Remove-Item $installer
+        # The installer changes the user's environment, which this job's steps already have a copy of.
+        foreach ($scope in 'Machine', 'User') {
+          foreach ($entry in [Environment]::GetEnvironmentVariable('Path', $scope) -split ';') {
+            if ($entry -match 'Swift') { Add-Content $env:GITHUB_PATH $entry; $env:Path = "$entry;$env:Path" }
+          }
+          $sdk = [Environment]::GetEnvironmentVariable('SDKROOT', $scope)
+          if ($sdk) { Add-Content $env:GITHUB_ENV "SDKROOT=$sdk"; $env:SDKROOT = $sdk }
+        }
+        swift --version

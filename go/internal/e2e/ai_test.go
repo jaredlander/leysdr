@@ -14,13 +14,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
 	leylinev1 "github.com/reflexive-labs/leysdr/go/gen/leyline/v1"
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/pkg/leyline"
 )
 
@@ -95,7 +95,7 @@ func (r *aiRig) start() {
 // restart stops the daemon as launchd would and starts another on the same data and store.
 func (r *aiRig) restart() {
 	r.t.Helper()
-	_ = r.daemon.Process.Signal(syscall.SIGTERM)
+	_ = proc.Terminate(r.daemon.Process.Pid)
 	done := make(chan struct{})
 	go func() { _ = r.daemon.Wait(); close(done) }()
 	select {
@@ -107,20 +107,11 @@ func (r *aiRig) restart() {
 	r.start()
 }
 
-// useWorker points the daemon's --ley at one of aiWorkerScripts: --ley names a symlink, so the
-// outcome can change without a restart.
+// useWorker makes the daemon's --ley one of aiWorkerScripts. The daemon starts it anew for each
+// check, so the outcome can change without a restart.
 func (r *aiRig) useWorker(outcome string) {
 	r.t.Helper()
-	script := filepath.Join(r.dir, "ley-"+outcome)
-	if _, err := os.Stat(script); err != nil {
-		if err := os.WriteFile(script, []byte(aiWorkerScripts[outcome]), 0o755); err != nil {
-			r.t.Fatal(err)
-		}
-	}
-	_ = os.Remove(r.workerBin)
-	if err := os.Symlink(script, r.workerBin); err != nil {
-		r.t.Fatal(err)
-	}
+	replaceProgram(r.t, r.workerBin, aiWorkerScripts[outcome])
 }
 
 // call runs one ley verb with stdin, records both streams in the transcript, and returns them with
@@ -222,9 +213,7 @@ func (r *aiRig) assertNoCanary() {
 		r.t.Errorf("%s does not hold the key (%v), so the test read the wrong place", keyFile, err)
 	}
 	for path, want := range map[string]os.FileMode{keyFile: 0o600, filepath.Dir(keyFile): 0o700} {
-		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
-			r.t.Errorf("%s: mode %v (%v), want %v", path, fi.Mode().Perm(), err, want)
-		}
+		checkMode(r.t, path, want)
 	}
 }
 

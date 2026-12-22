@@ -17,10 +17,8 @@ import (
 	"runtime/debug"
 	"strconv"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 	"time"
-	"unsafe"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -719,17 +717,13 @@ func isTerminal(w io.Writer) bool {
 
 // isTerminalReader reports whether r is a terminal someone can type into.
 // A character device is not enough: /dev/null is one, and a confirmation
-// read from it would take the empty answer for the person's. The window-size
-// ioctl succeeds on a terminal alone (a pty with no size set reports zero
-// columns, and still succeeds).
+// read from it would take the empty answer for the person's.
 func isTerminalReader(r io.Reader) bool {
 	f, ok := r.(*os.File)
 	if !ok {
 		return false
 	}
-	var ws struct{ rows, cols, x, y uint16 }
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), uintptr(syscall.TIOCGWINSZ), uintptr(unsafe.Pointer(&ws)))
-	return errno == 0
+	return isTTY(f)
 }
 
 // terminalWidth returns w's column count, or 0 when it is not a terminal or
@@ -761,19 +755,6 @@ func indentLines(s, indent string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-// ttySize asks the terminal for its size with TIOCGWINSZ; zeroes when f is not
-// a terminal. Rows matter as well as columns: a chart that redraws in place
-// with cursor-up cannot address a block taller than the screen, because the
-// cursor clamps at the top and the first lines are stranded.
-func ttySize(f *os.File) (cols, rows int) {
-	var ws struct{ rows, cols, x, y uint16 }
-	_, _, errno := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), uintptr(syscall.TIOCGWINSZ), uintptr(unsafe.Pointer(&ws)))
-	if errno != 0 {
-		return 0, 0
-	}
-	return int(ws.cols), int(ws.rows)
 }
 
 // ttyColumns is ttySize's width alone.

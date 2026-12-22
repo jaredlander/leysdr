@@ -456,8 +456,9 @@ final class DecodeJobTests: XCTestCase {
     }
 
     func testANotifierFiresOnAMatch() async throws {
-        // A shell notify target appends each matching record's LEYLINE_DEVICE_ID to a file. With a
-        // predicate admitting FAKE-2 and FAKE-4, the file gets exactly those and never a filtered id.
+        // A shell notify target makes a file named after each matching record's LEYLINE_DEVICE_ID.
+        // With a predicate admitting FAKE-2 and FAKE-4 there are exactly those and never a filtered
+        // id. A file each, because on Windows two hooks cannot have one open at once.
         let plugins = try makeTempDir("decoders")
         let work = try makeTempDir("notify")
         defer {
@@ -465,11 +466,14 @@ final class DecodeJobTests: XCTestCase {
             try? FileManager.default.removeItem(atPath: work)
         }
         try writeFakePlugin(in: plugins)
-        let hits = work + "/hits.txt"
         try await withDaemon(decoderSearchPath: [plugins]) { c in
             try await self.attachFixture(c)
             var notify = Leyline_V1_NotifyTarget()
-            notify.shell = "printf '%s\\n' \"$LEYLINE_DEVICE_ID\" >> '\(hits)'"
+            #if os(Windows)
+            notify.shell = "echo hit > \"\(work)/%LEYLINE_DEVICE_ID%\""
+            #else
+            notify.shell = "echo hit > \"\(work)/$LEYLINE_DEVICE_ID\""
+            #endif
             let started = try await self.startDecode(
                 c, predicate: self.deviceIDIn(["FAKE-2", "FAKE-4"]), notify: notify)
             // Both matching records delivered means both notifiers have been dispatched.
@@ -483,8 +487,7 @@ final class DecodeJobTests: XCTestCase {
             var lines: [String] = []
             for _ in 0..<40 {
                 try await Task.sleep(nanoseconds: 100_000_000)
-                let text = (try? String(contentsOfFile: hits, encoding: .utf8)) ?? ""
-                lines = text.split(separator: "\n").map(String.init)
+                lines = (try? FileManager.default.contentsOfDirectory(atPath: work)) ?? []
                 if Set(lines) == ["FAKE-2", "FAKE-4"] { break }
             }
             XCTAssertEqual(Set(lines), ["FAKE-2", "FAKE-4"], "the notifier fired for the matches only")

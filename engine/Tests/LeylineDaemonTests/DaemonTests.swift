@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import TestSupport
 @testable import EngineCore
 import Foundation
 import GRPCCore
@@ -27,7 +28,7 @@ final class DaemonTests: XCTestCase {
             XCTAssertTrue(state.channels.isEmpty)
             XCTAssertTrue(state.sinks.isEmpty)
             XCTAssertEqual(state.daemon.version, testDaemonVersion)
-            XCTAssertEqual(state.daemon.pid, Int64(getpid()))
+            XCTAssertEqual(state.daemon.pid, Int64(OSProcess.id))
             XCTAssertEqual(state.daemon.socketPath, c.socketPath)
             XCTAssertGreaterThan(state.daemon.startedAtNs, 1_600_000_000_000_000_000)
             XCTAssertEqual(state.daemon.recordingsCapBytes, 20 << 30)  // the harness's default cap
@@ -131,19 +132,19 @@ final class DaemonTests: XCTestCase {
             try await self.checkWrites(c, capture: capture, channel: channel, events: events)
             try await self.checkContractParity(c, capture: capture, channel: channel)
 
-            // system_audio AttachSink -> PLATFORM_UNSUPPORTED on Linux. On macOS it succeeds when an
-            // output device exists; a headless runner fails AVAudioEngine.start with DEVICE_IO, which is
-            // the sink's correct error, not a contract failure.
+            // system_audio AttachSink -> PLATFORM_UNSUPPORTED on Linux. On macOS and Windows it succeeds
+            // when an output device exists; a headless runner fails with DEVICE_IO, which is the sink's
+            // correct error, not a contract failure.
             var sinkReq = Leyline_V1_AttachSinkRequest()
             sinkReq.channelID = channel.channelID
             sinkReq.sink.systemAudio = Leyline_V1_SystemAudioSink()
             do {
                 _ = try await c.control.attachSink(sinkReq, metadata: testMetadata)
-                #if !canImport(AVFoundation)
+                #if !canImport(AVFoundation) && !os(Windows)
                 XCTFail("expected PLATFORM_UNSUPPORTED")
                 #endif
             } catch {
-                #if canImport(AVFoundation)
+                #if canImport(AVFoundation) || os(Windows)
                 let code = errorCode(error).code
                 XCTAssertTrue(["DEVICE_IO", "INVALID_ARGUMENT"].contains(code), "unexpected system_audio error \(code)")
                 XCTAssertEqual(errorCode(error).trailer?.code, code)

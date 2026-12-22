@@ -5,7 +5,6 @@ package fakedaemon
 import (
 	"bytes"
 	"os"
-	"os/exec"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -22,7 +21,7 @@ func (d *Daemon) fireNotify(t *leylinev1.NotifyTarget, rec *leylinev1.DecodeReco
 	switch tt := t.GetTarget().(type) {
 	case *leylinev1.NotifyTarget_Shell:
 		js, _ := protojson.Marshal(rec)
-		cmd := exec.Command("/bin/sh", "-c", tt.Shell)
+		cmd := shellCommand(tt.Shell)
 		cmd.Stdin = bytes.NewReader(js)
 		cmd.Env = append(os.Environ(),
 			"LEYLINE_PROTOCOL="+rec.GetProtocol(),

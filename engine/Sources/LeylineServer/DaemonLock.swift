@@ -7,11 +7,8 @@
 
 import EngineCore
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#endif
 
-/// An exclusive `flock` on `<socket>.lock`, held until `release()` or the process exits. The
+/// An exclusive lock (`OSFile.lock`) on `<socket>.lock`, held until `release()` or the process exits. The
 /// holder's pid is written into the file, so a refused daemon can name it before the holder has
 /// written its pidfile.
 final class DaemonLock: Sendable {
@@ -34,24 +31,23 @@ final class DaemonLock: Sendable {
         let path = path(beside: socket)
         try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(),
                                                 withIntermediateDirectories: true)
-        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o644)
+        let fd = OSFile.open(path, .readWrite)
         guard fd >= 0 else {
-            throw EngineError(code: EngineError.Code.internalError,
-                              message: "cannot open \(path): \(String(cString: strerror(errno)))", target: path)
+            throw EngineError(code: EngineError.Code.internalError, message: "cannot open \(path): \(OSFile.lastError)", target: path)
         }
-        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
-            let err = errno
+        switch OSFile.lock(fd) {
+        case .taken: break
+        case .held:
             let holder = holderPid(fd: fd) ?? pidfile.flatMap(readPid(path:))
-            close(fd)
-            guard err == EWOULDBLOCK else {
-                throw EngineError(code: EngineError.Code.internalError,
-                                  message: "cannot lock \(path): \(String(cString: strerror(err)))", target: path)
-            }
+            OSFile.close(fd)
             throw EngineError(code: EngineError.Code.socketInUse, message: refusal(socket: socket, holder: holder), target: socket)
+        case .failed:
+            let why = OSFile.lastError
+            OSFile.close(fd)
+            throw EngineError(code: EngineError.Code.internalError, message: "cannot lock \(path): \(why)", target: path)
         }
-        let line = "\(getpid())\n"
-        _ = ftruncate(fd, 0)
-        _ = line.withCString { pwrite(fd, $0, strlen($0), 0) }
+        _ = OSFile.truncate(fd)
+        _ = Array("\(OSProcess.id)\n".utf8).withUnsafeBytes { OSFile.writeAll(fd, $0) }
         return DaemonLock(path: path, fd: fd)
     }
 
@@ -64,13 +60,13 @@ final class DaemonLock: Sendable {
     /// Lets the lock go. The file stays: removing it would let a third daemon lock a fresh file
     /// while a second still waits on the old one.
     func release() {
-        _ = flock(fd, LOCK_UN)
-        close(fd)
+        OSFile.unlock(fd)
+        OSFile.close(fd)
     }
 
     private static func holderPid(fd: Int32) -> Int32? {
         var buf = [UInt8](repeating: 0, count: 32)
-        let n = pread(fd, &buf, buf.count, 0)
+        let n = OSFile.read(fd, &buf, buf.count)
         guard n > 0 else { return nil }
         return parsePid(String(decoding: buf[0 ..< n], as: UTF8.self))
     }

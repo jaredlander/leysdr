@@ -105,6 +105,9 @@ func TestReplacedKeyKeepsLastUse(t *testing.T) {
 	if _, err := c.Usage.ReportUsage(ctx, &leylinev1.UsageReport{Provider: "anthropic", Model: "m", Feature: "assistant", Requests: 1, AtNs: 42}); err != nil {
 		t.Fatal(err)
 	}
+	for time.Now().UnixNano() <= first.AddedAtNs { // Windows' clock can stand still between two calls
+		time.Sleep(time.Millisecond)
+	}
 	second, err := c.Credentials.SetCredential(ctx, &leylinev1.SetCredentialRequest{Provider: " anthropic ", Secret: "sk-ant-other-9876"})
 	if err != nil {
 		t.Fatal(err)

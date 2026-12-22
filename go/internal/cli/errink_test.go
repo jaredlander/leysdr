@@ -107,7 +107,7 @@ func TestUnknownVerbIsHouseVoice(t *testing.T) {
 func TestStartFailureIsHouseVoice(t *testing.T) {
 	err := startFailure("/nope/leylined", &os.PathError{Op: "fork/exec", Path: "/nope/leylined", Err: syscall.ENOENT})
 	got := err.Error()
-	want := "cannot run the daemon binary /nope/leylined: no such file or directory. Pass --bin, set $LEYLINE_DAEMON_BIN, or put leylined on PATH"
+	want := "cannot run the daemon binary /nope/leylined: " + strings.TrimSuffix(syscall.ENOENT.Error(), ".") + ". Pass --bin, set $LEYLINE_DAEMON_BIN, or put leylined on PATH"
 	if got != want {
 		t.Errorf("startFailure = %q, want %q", got, want)
 	}

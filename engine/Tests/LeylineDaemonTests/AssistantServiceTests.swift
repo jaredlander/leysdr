@@ -5,6 +5,7 @@
 // client action and each worker message does to its state, what ends or fails it, how it outlives
 // a restart and is deleted, and that the key reaches the worker on stdin and nowhere else.
 
+import TestSupport
 import EngineCore
 import Foundation
 import GRPCCore
@@ -75,7 +76,9 @@ final class AssistantServiceTests: XCTestCase {
         let root = c.dataPath + "/conversations"
         var out: [String: String] = [:]
         for case let name as String in FileManager.default.enumerator(atPath: root)?.allObjects ?? [] {
-            if let text = try? String(contentsOfFile: root + "/" + name, encoding: .utf8) { out[name] = text }
+            if let text = try? String(contentsOfFile: root + "/" + name, encoding: .utf8) {
+                out[name.replacingOccurrences(of: "\\", with: "/")] = text
+            }
         }
         return out
     }
@@ -563,11 +566,11 @@ final class AssistantServiceTests: XCTestCase {
             let written = await fakeWorkerDump(dir + "/dump.1")
             let dump = try XCTUnwrap(written)
             let pid = try XCTUnwrap(dump["pid"].flatMap { Int32($0) })
-            XCTAssertEqual(kill(pid, 0), 0, "the worker is running")
+            XCTAssertTrue(processExists(pid), "the worker is running")
             let watch = await ConversationWatch.start(c, id, sinceSeq: 0)
             let ended = try await c.assistant.endConversation(self.ref(id), metadata: testMetadata)
             XCTAssertEqual(ended.state, .conversationEnded)
-            XCTAssertNotEqual(kill(pid, 0), 0, "the worker has gone by the time the reply arrives")
+            XCTAssertFalse(processExists(pid), "the worker has gone by the time the reply arrives")
             let watchEnded = await watch.waitUntilFinished()
             XCTAssertTrue(watchEnded, "the watch ends after it delivers ENDED")
             let again = try await c.assistant.endConversation(self.ref(id), metadata: testMetadata)
@@ -668,12 +671,12 @@ final class AssistantServiceTests: XCTestCase {
             let pid = try XCTUnwrap(written?["pid"].flatMap { Int32($0) })
             clock.advance(by: .seconds(29 * 60))
             try await Task.sleep(nanoseconds: 200_000_000)
-            XCTAssertEqual(kill(pid, 0), 0, "29 minutes is not idle enough")
+            XCTAssertTrue(processExists(pid), "29 minutes is not idle enough")
             clock.advance(by: .seconds(60))
-            for _ in 0..<250 where kill(pid, 0) == 0 {
+            for _ in 0..<250 where processExists(pid) {
                 try await Task.sleep(nanoseconds: 20_000_000)
             }
-            XCTAssertNotEqual(kill(pid, 0), 0, "the idle sweep stopped the worker")
+            XCTAssertFalse(processExists(pid), "the idle sweep stopped the worker")
             let after = try await c.daemon.conversations.get(started.conversationID)
             XCTAssertEqual(after.state, .conversationIdle)
             XCTAssertEqual(after.seq, started.seq, "stopping the worker is not a change a client sees")
@@ -818,7 +821,7 @@ final class AssistantServiceTests: XCTestCase {
             let events = await EventCollector.start(c.control, daemon: c.daemon)
             let watch = await ConversationWatch.start(c, id, sinceSeq: try await c.daemon.conversations.get(id).seq)
             _ = try await c.assistant.deleteConversation(self.ref(id), metadata: testMetadata)
-            XCTAssertNotEqual(kill(pid, 0), 0, "the worker has gone by the time the reply arrives")
+            XCTAssertFalse(processExists(pid), "the worker has gone by the time the reply arrives")
             let ended = await events.waitFor {
                 if case .conversation(let conv)? = $0.body { return conv.conversationID == id && conv.state == .conversationEnded }
                 return false

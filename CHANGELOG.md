@@ -5,6 +5,11 @@ What changed for someone using Leyline, newest first. Each released version has 
 
 ## Unreleased
 
+- **Leyline runs on Windows.** The engine and `ley` build for 64-bit Windows 10 and 11, and a
+  Windows app shows the spectrum and waterfall, tunes by band, click or typed frequency, plays,
+  and records. It has been tested with recorded signals and not yet with a radio on USB. The
+  assistant is not in the Windows app, and neither are decoder pages, bookmarks and automations,
+  which `ley` has. `docs/guide/windows.md` says how to install it and which driver a dongle needs.
 - **The assistant can keep watch and come back later.** Asked to log a band for an hour or to
   check something every 15 minutes, it watches the band for up to five minutes at a time, keeps
   what it finds in a note (`ley notes` lists them), and sets up an automation that wakes it when

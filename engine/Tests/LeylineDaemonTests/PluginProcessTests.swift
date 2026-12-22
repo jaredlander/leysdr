@@ -3,10 +3,12 @@
 // The plugin wire, against the fake decoder: a descriptor, then a record per frame, then an exit
 // the daemon can see (docs/design/decoders.md, "Decisions": "Transport: stdio").
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
 import LeylineProto
+import Synchronization
 import XCTest
 
 final class PluginProcessTests: XCTestCase {
@@ -38,7 +40,7 @@ final class PluginProcessTests: XCTestCase {
 
     func testOneRecordPerFrame() async throws {
         let plugin = PluginProcess(name: "fake", executable: fakeDecoderPath(), args: [],
-                                   directory: NSTemporaryDirectory())
+                                   directory: testTemporaryDirectory())
         try plugin.start(descriptor: descriptor())
         for i in 1...3 {
             try plugin.write(frame(UInt64(i), payload: Data([UInt8(i), 9, 9, 9, 9, 9])))
@@ -58,7 +60,7 @@ final class PluginProcessTests: XCTestCase {
 
     func testAnEmptyPayloadEndsThePlugin() async throws {
         let plugin = PluginProcess(name: "fake", executable: fakeDecoderPath(), args: [],
-                                   directory: NSTemporaryDirectory())
+                                   directory: testTemporaryDirectory())
         try plugin.start(descriptor: descriptor())
         try plugin.write(frame(1, payload: Data([1, 2, 3, 4])))
         try plugin.write(frame(2, payload: Data()))
@@ -70,7 +72,7 @@ final class PluginProcessTests: XCTestCase {
 
     func testAnExecutableThatIsNotThereFails() async throws {
         let plugin = PluginProcess(name: "ghost", executable: "/nowhere/leydec-ghost", args: [],
-                                   directory: NSTemporaryDirectory())
+                                   directory: testTemporaryDirectory())
         XCTAssertThrowsError(try plugin.start(descriptor: descriptor())) { error in
             XCTAssertEqual((error as? EngineError)?.code, EngineError.Code.decoderFailed)
         }
@@ -83,7 +85,7 @@ final class PluginProcessTests: XCTestCase {
         // a drop, the same result as a plugin that stopped reading, and a second stop a no-op
         // rather than a second close.
         let plugin = PluginProcess(name: "fake", executable: fakeDecoderPath(), args: [],
-                                   directory: NSTemporaryDirectory())
+                                   directory: testTemporaryDirectory())
         try plugin.start(descriptor: descriptor())
         try plugin.write(frame(1, payload: Data([1, 2, 3, 4])))
         await plugin.stop()
@@ -100,11 +102,17 @@ final class PluginProcessTests: XCTestCase {
         // swift-corelibs-foundation returns -1 instead, so on Linux the first test is the one that
         // catches a write through the handle.
         let plugin = PluginProcess(name: "fake", executable: fakeDecoderPath(), args: [],
-                                   directory: NSTemporaryDirectory())
+                                   directory: testTemporaryDirectory())
         try plugin.start(descriptor: descriptor())
+        let stopped = Atomic<Bool>(false)
         let writer = Task.detached {
+            // On until the stop is over and a while past it, however long the sleep below takes.
             var dropped = 0
-            for i in 1...2000 {
+            var i = 0
+            var after = 0
+            while after < 100 {
+                i += 1
+                if stopped.load(ordering: .acquiring) { after += 1 }
                 if case .droppedFull? = try? plugin.write(self.frame(UInt64(i), payload: Data([1, 2, 3, 4]))) {
                     dropped += 1
                 }
@@ -113,13 +121,14 @@ final class PluginProcessTests: XCTestCase {
         }
         try await Task.sleep(nanoseconds: 5_000_000)
         await plugin.stop()
+        stopped.store(true, ordering: .releasing)
         let dropped = await writer.value
         XCTAssertGreaterThan(dropped, 0, "the writes after stop were dropped, not written to a closed pipe")
     }
 
     func testStopClosesStdinAndWaits() async throws {
         let plugin = PluginProcess(name: "fake", executable: fakeDecoderPath(), args: [],
-                                   directory: NSTemporaryDirectory())
+                                   directory: testTemporaryDirectory())
         try plugin.start(descriptor: descriptor())
         try plugin.write(frame(1, payload: Data([1, 2, 3, 4])))
         var seen = 0

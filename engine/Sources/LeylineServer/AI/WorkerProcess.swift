@@ -14,11 +14,6 @@
 
 import EngineCore
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 import LeylineProto
 import Logging
 
@@ -59,9 +54,8 @@ struct WorkerProcess: Sendable {
         } catch {
             return Self.unavailable("\(ley) could not be started: \(error)")
         }
-        let stdin = child.input.fileHandleForWriting
-        try? stdin.write(contentsOf: Data((secret + "\n").utf8))
-        try? stdin.close()
+        _ = Array((secret + "\n").utf8).withUnsafeBytes { OSFile.writeAll(child.input, $0) }
+        child.closeInput()
 
         let answer = await Self.firstLine(of: child, timeoutSeconds: checkTimeoutSeconds)
         defer { Task { if !(await child.waitForExit(seconds: 2)) { await child.terminate() } } }
@@ -71,7 +65,7 @@ struct WorkerProcess: Sendable {
             return Self.unavailable("ley worker check gave no answer within \(Int(checkTimeoutSeconds)) s")
         case .nothing:
             _ = await child.waitForExit(seconds: 1)
-            let status = child.process.isRunning ? "" : " (status \(child.process.terminationStatus))"
+            let status = child.isRunning ? "" : " (status \(child.terminationStatus))"
             let said = await child.lastErrorLine().map { ": " + Self.redacting(secret, in: $0) } ?? ""
             return Self.unavailable("ley worker check exited\(status) without an answer\(said)")
         case .line(let text):
@@ -146,14 +140,11 @@ struct WorkerProcess: Sendable {
     /// instead. A child that is killed on the timeout closes stdout, which ends the thread.
     private static func firstLine(of child: ChildProcess, timeoutSeconds: Double) async -> Answer {
         let (lines, continuation) = AsyncStream<Answer>.makeStream()
-        let outFD = child.output.fileHandleForReading.fileDescriptor
         Thread.detachNewThread {
             var line = [UInt8]()
             var byte: UInt8 = 0
             while true {
-                let got = read(outFD, &byte, 1)
-                if got < 0 && errno == EINTR { continue }
-                guard got > 0 else { break }
+                guard OSFile.read(child.output, &byte, 1) > 0 else { break }
                 if byte == UInt8(ascii: "\n") { break }
                 line.append(byte)
             }

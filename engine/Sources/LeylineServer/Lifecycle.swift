@@ -4,14 +4,20 @@
 // lists, the log file, the signal wait and the serve-then-teardown shape. Kept here, not in the
 // executable, so the tests drive the same code.
 
+import EngineCore
 import Foundation
+#if os(Windows)
+import CLeylineOS
+#endif
 
-/// Default UDS path: `~/Library/Application Support/Leyline/leyline.sock` on macOS, else
-/// `$XDG_RUNTIME_DIR/leyline.sock` or `/tmp/leyline-<uid>.sock`. `LEYLINE_SOCKET` overrides.
+/// Default UDS path: `~/Library/Application Support/Leyline/leyline.sock` on macOS,
+/// `%LOCALAPPDATA%\Leyline\leyline.sock` on Windows, else `$XDG_RUNTIME_DIR/leyline.sock` or `/tmp/leyline-<uid>.sock`. `LEYLINE_SOCKET` overrides.
 package func defaultSocketPath() -> String {
     if let env = ProcessInfo.processInfo.environment["LEYLINE_SOCKET"], !env.isEmpty { return env }
     #if os(macOS)
     return NSHomeDirectory() + "/Library/Application Support/Leyline/leyline.sock"
+    #elseif os(Windows)
+    return defaultDataDirectory() + "/leyline.sock"
     #else
     if let dir = ProcessInfo.processInfo.environment["XDG_RUNTIME_DIR"], !dir.isEmpty { return dir + "/leyline.sock" }
     return NSTemporaryDirectory().hasSuffix("/") ? "\(NSTemporaryDirectory())leyline-\(getuid()).sock" : "\(NSTemporaryDirectory())/leyline-\(getuid()).sock"
@@ -20,7 +26,7 @@ package func defaultSocketPath() -> String {
 
 /// Where decoder plugins live when nothing says otherwise: `~/Library/Application
 /// Support/Leyline/decoders` on macOS, `$XDG_DATA_HOME/leyline/decoders` (or
-/// `~/.local/share/leyline/decoders`) elsewhere (docs/design/decoders.md, "Decisions").
+/// `~/.local/share/leyline/decoders`) on Linux, `%LOCALAPPDATA%\Leyline\decoders` on Windows (docs/design/decoders.md, "Decisions").
 package func defaultDecodersPath() -> String { defaultDataPath("decoders") }
 
 /// Where the daemon looks for decoder plugins, in order: the `--decoders` flags, `LEYLINE_DECODERS`,
@@ -31,7 +37,12 @@ package func defaultDecodersPath() -> String { defaultDataPath("decoders") }
 package func decoderSearchPath(configured: [String], executablePath: String? = currentExecutablePath()) -> [String] {
     var path = configured + decoderPathsFromEnvironment() + [defaultDecodersPath()]
     if let executablePath {
+        #if os(Windows)
+        // A Windows build has no bundle: the decoders directory lies beside leylined.exe.
+        path.append(URL(fileURLWithPath: executablePath).deletingLastPathComponent().appendingPathComponent("decoders").path)
+        #else
         path.append(bundledDecodersPath(executablePath: executablePath))
+        #endif
     }
     return path
 }
@@ -49,6 +60,11 @@ package func bundledDecodersPath(executablePath: String) -> String {
 /// link still finds what sits beside the real file. `argv[0]` is no help: launchd passes the
 /// plist's first `ProgramArguments` entry, a bare name.
 package func currentExecutablePath() -> String? {
+    #if os(Windows)
+    var path = [CChar](repeating: 0, count: 32768)
+    guard leyos_executable_path(&path, path.count) > 0 else { return nil }
+    return String(cString: path)
+    #else
     #if canImport(Darwin)
     var size: UInt32 = 0
     _ = _NSGetExecutablePath(nil, &size)
@@ -61,6 +77,7 @@ package func currentExecutablePath() -> String? {
     guard let resolved = realpath(raw, nil) else { return nil }
     defer { free(resolved) }
     return String(cString: resolved)
+    #endif
 }
 
 /// A leading `~/` replaced by the home directory. launchd does not expand `~` in
@@ -82,7 +99,7 @@ package struct LogFileError: Error, CustomStringConvertible {
 /// opened for appending and created with its parent directory if absent, so a daemon launchd
 /// starts without `StandardOutPath` still logs where `ley daemon logs` looks. Appending keeps
 /// what earlier runs wrote, as launchd's own redirection does.
-package func appendOutput(toLogFile path: String, descriptors: [Int32] = [STDOUT_FILENO, STDERR_FILENO]) throws {
+package func appendOutput(toLogFile path: String, descriptors: [Int32] = [1, 2]) throws {
     let expanded = expandingTilde(path)
     let parent = URL(fileURLWithPath: expanded).deletingLastPathComponent()
     do {
@@ -90,11 +107,11 @@ package func appendOutput(toLogFile path: String, descriptors: [Int32] = [STDOUT
     } catch {
         throw LogFileError(path: expanded, reason: "cannot create \(parent.path)")
     }
-    let fd = open(expanded, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
-    guard fd >= 0 else { throw LogFileError(path: expanded, reason: String(cString: strerror(errno))) }
-    defer { close(fd) }
-    for target in descriptors where dup2(fd, target) < 0 {
-        throw LogFileError(path: expanded, reason: String(cString: strerror(errno)))
+    let fd = OSFile.open(expanded, .append)
+    guard fd >= 0 else { throw LogFileError(path: expanded, reason: OSFile.lastError) }
+    defer { OSFile.close(fd) }
+    for target in descriptors where !OSFile.redirect(target, to: fd) {
+        throw LogFileError(path: expanded, reason: OSFile.lastError)
     }
 }
 
@@ -107,10 +124,14 @@ package func defaultRecordingsPath() -> String { defaultDataPath("recordings") }
 
 /// The daemon's data directory, which holds what it keeps about the user's AI keys and the
 /// default homes of everything else: `~/Library/Application Support/Leyline` on macOS,
-/// `$XDG_DATA_HOME/leyline` (or `~/.local/share/leyline`) elsewhere.
+/// `%LOCALAPPDATA%\Leyline` on Windows, `$XDG_DATA_HOME/leyline` (or `~/.local/share/leyline`)
+/// elsewhere.
 package func defaultDataDirectory() -> String {
     #if os(macOS)
     return NSHomeDirectory() + "/Library/Application Support/Leyline"
+    #elseif os(Windows)
+    if let dir = ProcessInfo.processInfo.environment["LOCALAPPDATA"], !dir.isEmpty { return dir + "/Leyline" }
+    return NSHomeDirectory() + "/AppData/Local/Leyline"
     #else
     if let dir = ProcessInfo.processInfo.environment["XDG_DATA_HOME"], !dir.isEmpty {
         return dir + "/leyline"
@@ -121,10 +142,10 @@ package func defaultDataDirectory() -> String {
 
 private func defaultDataPath(_ leaf: String) -> String { defaultDataDirectory() + "/" + leaf }
 
-/// `LEYLINE_DECODERS=dir[:dir...]` — appended to the `--decoders` flags, ahead of the default.
+/// `LEYLINE_DECODERS=dir[:dir...]`, separated as `PATH` is (`;` on Windows) — appended to the `--decoders` flags, ahead of the default.
 package func decoderPathsFromEnvironment() -> [String] {
     guard let env = ProcessInfo.processInfo.environment["LEYLINE_DECODERS"], !env.isEmpty else { return [] }
-    return env.split(separator: ":").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    return env.split(separator: OSProcess.listSeparator).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
 }
 
 /// Serves until `stopRequested` resolves, then tears the daemon down; returns early, propagating the
@@ -160,27 +181,4 @@ package func leyPathFromEnvironment() -> String? {
 package func rtltcpEndpointsFromEnvironment() -> [String] {
     guard let env = ProcessInfo.processInfo.environment["LEYLINE_RTLTCP"], !env.isEmpty else { return [] }
     return env.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-}
-
-/// Resolves once any of the given signals arrives.
-/// Unchecked Sendable: `sources` only keeps the signal handlers alive and is never touched after init.
-package final class SignalWatcher: @unchecked Sendable {
-    private let sources: [DispatchSourceSignal]
-    private let stream: AsyncStream<Void>
-
-    package init(_ signals: [Int32]) {
-        let (stream, cont) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        self.stream = stream
-        sources = signals.map { sig in
-            signal(sig, SIG_IGN)
-            let src = DispatchSource.makeSignalSource(signal: sig, queue: .global())
-            src.setEventHandler { cont.yield(()) }
-            src.resume()
-            return src
-        }
-    }
-
-    package func wait() async {
-        for await _ in stream { return }
-    }
 }

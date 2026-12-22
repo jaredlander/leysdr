@@ -11,6 +11,7 @@ import GRPCNIOTransportHTTP2
 @testable import LeylineServer
 import LeylineProto
 import SwiftProtobuf
+import TestSupport
 import XCTest
 
 final class CredentialsServiceTests: XCTestCase {
@@ -98,8 +99,7 @@ final class CredentialsServiceTests: XCTestCase {
     func testTheKeyFileIsTheUsersAlone() async throws {
         try await withDaemon { c in
             _ = try await c.credentials.setCredential(self.setRequest("anthropic"), metadata: testMetadata)
-            let attributes = try FileManager.default.attributesOfItem(atPath: c.dataPath + "/secrets/credentials.json")
-            XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+            try assertPrivate(c.dataPath + "/secrets/credentials.json", mode: 0o600)
         }
     }
 

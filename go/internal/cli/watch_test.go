@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,9 @@ func TestWatchNotifyShellFires(t *testing.T) {
 	defer cancel()
 	hits := filepath.Join(t.TempDir(), "hits.txt")
 	cmd := fmt.Sprintf("printf '%%s\\n' \"$LEYLINE_DEVICE_ID\" >> %s", hits)
+	if runtime.GOOS == "windows" {
+		cmd = "echo %LEYLINE_DEVICE_ID%>> " + hits
+	}
 	_, errOut, err := run(t, ctx, sock, "watch", "aprs", "--where", "device_id=LEYTST-1",
 		"--notify="+"shell:"+cmd, "--detach")
 	if err != nil {

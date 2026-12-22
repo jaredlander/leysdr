@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -153,8 +154,12 @@ func TestWatchSpeechForAPhrase(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	hits := filepath.Join(t.TempDir(), "hits.json")
+	keep := "cat >> " + hits + "; echo >> " + hits
+	if runtime.GOOS == "windows" {
+		keep = `findstr "^" >> ` + hits
+	}
 	_, errOut, err := run(t, ctx, sock, "watch", "speech", "--freq", "146.52", "--where", "text~net control",
-		"--notify=shell:cat >> "+hits+"; echo >> "+hits, "--detach")
+		"--notify=shell:"+keep, "--detach")
 	if err != nil {
 		t.Fatalf("ley watch speech --detach: %v\n%s", err, errOut)
 	}

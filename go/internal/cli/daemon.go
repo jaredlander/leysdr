@@ -15,12 +15,12 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	leylinev1 "github.com/reflexive-labs/leysdr/go/gen/leyline/v1"
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/internal/ui"
 	"github.com/reflexive-labs/leysdr/go/pkg/leyline"
 )
@@ -103,12 +103,12 @@ func (a *App) findDaemonBin(flag string) (string, error) {
 		return v, nil
 	}
 	if a.Executable != "" {
-		cand := filepath.Join(filepath.Dir(a.Executable), "leylined")
+		cand := filepath.Join(filepath.Dir(a.Executable), proc.DaemonName+proc.ExeSuffix)
 		if st, err := os.Stat(cand); err == nil && !st.IsDir() {
 			return cand, nil
 		}
 	}
-	if p, err := exec.LookPath("leylined"); err == nil {
+	if p, err := exec.LookPath(proc.DaemonName); err == nil {
 		return p, nil
 	}
 	return "", fmt.Errorf("leylined not found: pass --bin, set $%s, or put leylined beside ley or on PATH", daemonBinEnv)
@@ -375,7 +375,7 @@ func (a *App) readPid() int {
 		return 0
 	}
 	pid, err := strconv.Atoi(string(trimSpace(b)))
-	if err != nil || pid <= 0 || syscall.Kill(pid, 0) != nil {
+	if err != nil || !proc.Alive(pid) {
 		return 0
 	}
 	return pid
@@ -441,7 +441,7 @@ func (a *App) daemonStart(ctx context.Context, f *daemonFlags) error {
 	}
 	cmd := exec.Command(bin, args...)
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = logFile, logFile, nil
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	proc.Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return startFailure(bin, err)
 	}
@@ -462,6 +462,7 @@ func startFailure(bin string, err error) error {
 	case errors.As(err, &pe):
 		reason = pe.Err.Error()
 	}
+	reason = strings.TrimSuffix(reason, ".") // Windows' messages are whole sentences
 	return fmt.Errorf("cannot run the daemon binary %s: %s. Pass --bin, set $%s, or put leylined on PATH", bin, reason, daemonBinEnv)
 }
 
@@ -480,10 +481,10 @@ func reap(cmd *exec.Cmd) <-chan error {
 	return done
 }
 
-// kill SIGTERMs the child and waits for it to exit (SIGKILL after 5 s), so a
+// kill asks the child to stop and waits for it to exit (killed after 5 s), so a
 // start that failed leaves no orphan behind.
 func (c *child) kill() {
-	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	_ = proc.Terminate(c.cmd.Process.Pid)
 	select {
 	case <-c.exited:
 	case <-time.After(5 * time.Second):
@@ -632,27 +633,21 @@ func (a *App) ownedPid(ctx context.Context, info *leylinev1.DaemonInfo) int {
 		if int(info.GetPid()) == pid {
 			return pid
 		}
-	} else if out, err := exec.CommandContext(ctx, "ps", "-o", "comm=", "-p", strconv.Itoa(pid)).Output(); err == nil && isDaemonComm(string(out)) {
+	} else if proc.IsDaemon(ctx, pid) {
 		return pid
 	}
 	_ = os.Remove(a.pidPath())
 	return 0
 }
 
-// isDaemonComm reports whether `ps -o comm=` output names leylined (macOS
-// prints the full executable path, Linux the bare name).
-func isDaemonComm(out string) bool {
-	return filepath.Base(strings.TrimSpace(out)) == "leylined"
-}
-
 // stopTimeout bounds the wait for a signalled daemon to go away.
 const stopTimeout = 5 * time.Second
 
-// stopPid SIGTERMs a pidfile instance (verified by ownedPid), waits for it
+// stopPid asks a pidfile instance to stop (verified by ownedPid), waits for it
 // to exit, and removes the pidfile.
 func (a *App) stopPid(ctx context.Context, pid int) error {
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil {
-		return fmt.Errorf("cannot signal the daemon (pid %d): %w. Check what that process is with: ps -p %d", pid, err, pid)
+	if err := proc.Terminate(pid); err != nil {
+		return fmt.Errorf("cannot signal the daemon (pid %d): %w. Check what that process is with: %s", pid, err, proc.InspectHint(pid))
 	}
 	deadline := time.Now().Add(stopTimeout)
 	for i := 0; !processGone(ctx, pid, i%10 == 0); i++ {
@@ -672,29 +667,10 @@ func (a *App) stopPid(ctx context.Context, pid int) error {
 // started from the same shell that ran ley. The zombie check costs a `ps`,
 // so callers ask for it a few times a second rather than on every poll.
 func processGone(ctx context.Context, pid int, checkZombie bool) bool {
-	if syscall.Kill(pid, 0) != nil {
+	if !proc.Alive(pid) {
 		return true
 	}
-	return checkZombie && isZombie(ctx, pid)
-}
-
-// isZombie reports whether pid is an exited process waiting to be reaped
-// (state Z on both macOS and Linux). /proc answers on Linux without a
-// fork; macOS has no /proc, so there it asks ps, as ownedPid does.
-func isZombie(ctx context.Context, pid int) bool {
-	if b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid)); err == nil {
-		// "<pid> (<comm>) <state> ...", and comm may hold spaces or a ")".
-		if i := strings.LastIndex(string(b), ")"); i >= 0 {
-			return strings.HasPrefix(strings.TrimLeft(string(b)[i+1:], " "), "Z")
-		}
-		return false
-	}
-	out, err := exec.CommandContext(ctx, "ps", "-o", "state=", "-p", strconv.Itoa(pid)).Output()
-	if err != nil {
-		return false
-	}
-	st := strings.TrimSpace(string(out))
-	return st != "" && st[0] == 'Z'
+	return checkZombie && proc.IsZombie(ctx, pid)
 }
 
 // daemonStatusLine prints whether the daemon is running as its first word,

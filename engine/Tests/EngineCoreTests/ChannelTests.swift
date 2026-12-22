@@ -2,6 +2,9 @@
 
 import Foundation
 import XCTest
+#if os(Windows)
+import WinSDK
+#endif
 @testable import EngineCore
 
 final class ChannelTests: XCTestCase {
@@ -889,6 +892,7 @@ final class ChannelTests: XCTestCase {
 
     /// Names of live threads in this process that belong to the engine.
     /// Darwin: walk the task's threads with Mach and read each pthread name. Linux: /proc/self/task/*/comm.
+    /// Windows: a snapshot of the threads.
     #if canImport(Darwin)
     static func engineThreadNames() -> [String] {
         var list: thread_act_array_t?
@@ -921,6 +925,26 @@ final class ChannelTests: XCTestCase {
         return tasks.compactMap { t in
             (try? String(contentsOfFile: "/proc/self/task/\(t)/comm", encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
         }.filter { $0.hasPrefix("leyline") }
+        #elseif os(Windows)
+        guard let snapshot = CreateToolhelp32Snapshot(DWORD(TH32CS_SNAPTHREAD), 0), snapshot != INVALID_HANDLE_VALUE else { return [] }
+        defer { CloseHandle(snapshot) }
+        var entry = THREADENTRY32()
+        entry.dwSize = DWORD(MemoryLayout<THREADENTRY32>.size)
+        var names: [String] = []
+        var more = Thread32First(snapshot, &entry)
+        while more {
+            if entry.th32OwnerProcessID == GetCurrentProcessId(),
+               let thread = OpenThread(DWORD(THREAD_QUERY_LIMITED_INFORMATION), false, entry.th32ThreadID) {
+                defer { CloseHandle(thread) }
+                var name: PWSTR?
+                if GetThreadDescription(thread, &name) >= 0, let name {
+                    names.append(String(decodingCString: name, as: UTF16.self))
+                    LocalFree(name)
+                }
+            }
+            more = Thread32Next(snapshot, &entry)
+        }
+        return names.filter { $0.hasPrefix("leyline") }
         #else
         return []
         #endif

@@ -4,6 +4,7 @@
 // recording writes, where a gated one cuts, what the Resources service hands back, and which
 // requests the daemon refuses before a radio is touched.
 
+import TestSupport
 import EngineCore
 import Foundation
 import GRPCCore
@@ -168,7 +169,7 @@ final class RecordingJobTests: XCTestCase {
     }
 
     func recordings() throws -> String {
-        let dir = NSTemporaryDirectory() + "leyline-recordings-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+        let dir = testTemporaryDirectory() + "leyline-recordings-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -254,10 +255,10 @@ final class RecordingJobTests: XCTestCase {
             XCTAssertEqual(got.uri, resource.uri)
 
             let dirPath = try await c.resources.resolveLocalPath(ref, metadata: testMetadata)
-            XCTAssertEqual(dirPath.path, dir + "/" + started.jobID)
+            XCTAssertEqual(dirPath.path, OSProcess.nativePath(dir + "/" + started.jobID))
             ref.uri = resource.uri + "/1"
             let partPath = try await c.resources.resolveLocalPath(ref, metadata: testMetadata)
-            XCTAssertEqual(partPath.path, file, "a part resolves to its samples file")
+            XCTAssertEqual(partPath.path, OSProcess.nativePath(file), "a part resolves to its samples file")
 
             // A filter that cannot match returns nothing rather than everything.
             list.metadataFilter = ["mode": "AM"]

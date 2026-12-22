@@ -13,11 +13,6 @@
 
 import EngineCore
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 import LeylineProto
 import Logging
 import SwiftProtobuf
@@ -34,8 +29,7 @@ final class AssistantWorker: @unchecked Sendable {
     /// This worker's `writeDeadlineSeconds`; a test passes a longer one (`ConversationStore.Timing`).
     private let writeDeadline: Duration
     private let child: ChildProcess
-    /// The write end of stdin as a raw descriptor, nil once closed: cached for the reason
-    /// `PluginProcess.writeFD` gives (NSFileHandle raises on a closed handle).
+    /// The write end of stdin as a raw descriptor, nil once closed (`PluginProcess.writeFD`).
     private let writeFD = Mutex<Int32?>(nil)
     /// Set by `stop` before it takes the lock, so a write waiting for room gives up at once.
     private let closing = Atomic<Bool>(false)
@@ -72,9 +66,8 @@ final class AssistantWorker: @unchecked Sendable {
             messagesContinuation.finish()
             throw error
         }
-        let wfd = child.input.fileHandleForWriting.fileDescriptor
-        let flags = fcntl(wfd, F_GETFL, 0)
-        if flags >= 0 { _ = fcntl(wfd, F_SETFL, flags | O_NONBLOCK) }
+        let wfd = child.input
+        OSFile.setNonBlocking(wfd)
         writeFD.withLock { $0 = wfd }
         startReader()
     }
@@ -110,7 +103,7 @@ final class AssistantWorker: @unchecked Sendable {
             defer { fd = nil }
             return fd != nil
         }
-        if open { try? child.input.fileHandleForWriting.close() }
+        if open { child.closeInput() }
         if await child.waitForExit(seconds: Self.exitGraceSeconds) { return }
         await child.terminate()
     }
@@ -130,32 +123,29 @@ final class AssistantWorker: @unchecked Sendable {
         while offset < bytes.count {
             let attempt = writeFD.withLock { fd -> (fd: Int32, written: Int, error: Int32)? in
                 guard let fd, !closing.load(ordering: .acquiring) else { return nil }
-                let n = bytes.withUnsafeBytes { raw in rawWrite(fd, raw.baseAddress!.advanced(by: offset), bytes.count - offset) }
+                let n = bytes.withUnsafeBytes { raw in OSFile.write(fd, raw.baseAddress!.advanced(by: offset), bytes.count - offset) }
                 return (fd, n, n < 0 ? errno : 0)
             }
             guard let attempt else { throw Self.notReading("its input is closed") }
             if attempt.written > 0 { offset += attempt.written; continue }
-            if attempt.error == EINTR { continue }
-            guard attempt.error == EAGAIN || attempt.error == EWOULDBLOCK else {
+            guard OSFile.wouldBlock(attempt.error) else {
                 throw Self.notReading(String(cString: strerror(attempt.error)))
             }
             guard ContinuousClock.now < deadline else {
                 throw Self.notReading("it took nothing for \(writeDeadline.components.seconds) s")
             }
             // The descriptor may be closed under the poll; that only ends the wait early.
-            var pfd = pollfd(fd: attempt.fd, events: Int16(POLLOUT), revents: 0)
-            _ = poll(&pfd, 1, 50)
+            OSFile.waitForRoom(attempt.fd, milliseconds: 50)
         }
     }
 
-    var isRunning: Bool { child.process.isRunning }
-    var processIdentifier: Int32 { child.process.processIdentifier }
+    var isRunning: Bool { child.isRunning }
+    var processIdentifier: Int32 { child.processIdentifier }
 
     private func startReader() {
-        let outFD = child.output.fileHandleForReading.fileDescriptor
         let continuation = messagesContinuation
-        Thread.detachNewThread {
-            let reader = DelimitedReader(fd: outFD)
+        Thread.detachNewThread { [child] in
+            let reader = DelimitedReader(fd: child.output)
             while let bytes = reader.next() {
                 guard let message = try? Leyline_V1_WorkerMessage(serializedBytes: bytes) else { continue }
                 continuation.yield(message)
@@ -167,11 +157,6 @@ final class AssistantWorker: @unchecked Sendable {
     private static func notReading(_ why: String) -> EngineError {
         .internalError("the assistant is not reading its input (\(why))")
     }
-}
-
-/// `write(2)`, under a name `AssistantWorker` does not shadow with its own `write(_:)`.
-private func rawWrite(_ fd: Int32, _ bytes: UnsafeRawPointer, _ count: Int) -> Int {
-    write(fd, bytes, count)
 }
 
 extension WorkerProcess {

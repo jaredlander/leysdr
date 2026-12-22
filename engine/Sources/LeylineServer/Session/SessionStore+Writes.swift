@@ -195,9 +195,7 @@ extension SessionStore {
                     throw EngineError(code: EngineError.Code.sinkNotFound, message: "no such system-audio sink", target: w.targetID)
                 }
                 guard v >= 0, v <= 1 else { throw EngineError.invalidArgument("volume must be within 0..1", target: w.targetID) }
-                #if canImport(AVFoundation)
-                (entry.sink as? CoreAudioSink)?.volume = v
-                #endif
+                (entry.sink as? any SystemAudioOutput)?.volume = v
                 entry.proto.systemAudio.volume = v
                 sinks[sinkID] = entry
                 emit(.sink(entry.proto), captureID: channels[entry.channelID]?.captureID, by: by)

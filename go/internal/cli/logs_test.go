@@ -8,10 +8,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/internal/ui"
 )
 
@@ -208,7 +208,7 @@ func TestProcessGoneSeesAZombie(t *testing.T) {
 	pid := cmd.Process.Pid
 	t.Cleanup(func() { _ = cmd.Wait() })
 	deadline := time.Now().Add(5 * time.Second)
-	for syscall.Kill(pid, 0) == nil && !isZombie(ctx, pid) {
+	for proc.Alive(pid) && !proc.IsZombie(ctx, pid) {
 		if time.Now().After(deadline) {
 			t.Skip("this host reports no process state (no /proc, no ps)")
 		}

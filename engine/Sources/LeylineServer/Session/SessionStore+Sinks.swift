@@ -82,7 +82,7 @@ extension SessionStore {
             await entry.sink.closeSink()
             let sa = entry.proto.systemAudio
             do {
-                let rebuilt = try makeSystemAudioSink(id: sinkID, rate: rate, volume: sa.volume, deviceUID: sa.audioDeviceUid.isEmpty ? nil : sa.audioDeviceUid)
+                let rebuilt = try SinkFactory.systemAudio(id: sinkID, rate: rate, volume: sa.volume, deviceUID: sa.audioDeviceUid.isEmpty ? nil : sa.audioDeviceUid)
                 try await ch.engine.attach(rebuilt)
                 sinks[sinkID]?.sink = rebuilt
             } catch {

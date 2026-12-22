@@ -54,18 +54,6 @@ func TestPlistEscapesPaths(t *testing.T) {
 	}
 }
 
-func TestIsDaemonComm(t *testing.T) {
-	for out, want := range map[string]bool{
-		//nolint:gocritic // the padded key is the case under test: ps output with whitespace around it
-		"leylined\n": true, "/opt/leyline/bin/leylined\n": true, " leylined \n": true,
-		"sleep\n": false, "": false, "leylined-old\n": false, "/usr/bin/ley\n": false,
-	} {
-		if got := isDaemonComm(out); got != want {
-			t.Errorf("isDaemonComm(%q) = %v, want %v", out, got, want)
-		}
-	}
-}
-
 // A daemon that answers GetState with an error is running but unwell: status
 // reports that error (exit 1, its code), not "not running" (exit 3), which is
 // reserved for nothing listening on the socket.

@@ -40,7 +40,7 @@ func TestFirstRunAgainstRealDaemon(t *testing.T) {
 	// The daemon's environment is every worker's, so the assistant plays the script.
 	t.Setenv(assistant.ScriptEnv, script)
 	wrapper := filepath.Join(dir, "ley")
-	if err := os.WriteFile(wrapper, []byte(`#!/bin/sh
+	writeProgram(t, wrapper, `#!/bin/sh
 if [ "$1" = worker ] && [ "$2" = check ]; then
   case " $* " in
     *" --endpoint "*) ;;
@@ -50,10 +50,8 @@ if [ "$1" = worker ] && [ "$2" = check ]; then
        exit 0 ;;
   esac
 fi
-exec "`+leyBin+`" "$@"
-`), 0o755); err != nil {
-		t.Fatal(err)
-	}
+exec "`+filepath.ToSlash(leyBin)+`" "$@"
+`)
 
 	ar := &aiRig{
 		t: t, dir: dir, data: filepath.Join(dir, "data"), store: filepath.Join(dir, "store"),

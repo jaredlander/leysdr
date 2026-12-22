@@ -3,6 +3,7 @@
 // Leyline engine — SwiftPM package. See docs/dev/engine-internals.md for the module map.
 //
 // Targets:
+//   CLeylineOS     the Win32 calls Foundation does not wrap; empty on the other platforms
 //   CRTLSDR        optional runtime loader for librtlsdr
 //   CHackRF         optional runtime loader for libhackrf
 //   EngineCore     hand-written engine: devices, capture, DSP, sinks (proto-free)
@@ -16,11 +17,27 @@
 // this one depends on, so the Apache-2.0 contract sits outside the GPL directory
 // (docs/decisions/D2-licensing.md).
 //
-// The product is Mac-only. Platform-specific code (Accelerate, AVFoundation, IOKit, os_signpost) is
-// guarded with `#if canImport(...)` so the package also builds on Linux for CI/dev checks. The only
+// The products are the Mac's and Windows' (docs/design/windows.md). Platform-specific code
+// (Accelerate, AVFoundation, IOKit, os_signpost) is guarded with `#if canImport(...)` so the package
+// also builds on Linux for CI/dev checks. The only
 // portable code path is DSP/Kernels.swift, which is the reference implementation the macOS parity
 // tests compare vDSP against (docs/dev/engine-internals.md, "Platform posture").
 import PackageDescription
+
+// The gRPC transport. swift-nio-ssl does not build on Windows and the daemon speaks plaintext over
+// a Unix socket, so Windows builds a copy of the transport with its TLS half removed, and a copy of
+// SwiftNIO that waits for a full socket. scripts/fetch-patched-packages.sh puts both in .deps
+// (docs/design/windows.md, "The gRPC transport"). LEYLINE_PATCHED_PACKAGES=1 picks them elsewhere,
+// to test them.
+#if os(Windows)
+let patchedPackages = true
+#else
+let patchedPackages = Context.environment["LEYLINE_PATCHED_PACKAGES"] == "1"
+#endif
+// swift-nio is a dependency of the transport's; naming the copy here puts it in NIO's place for all.
+let transport: [Package.Dependency] = patchedPackages
+    ? [.package(path: ".deps/grpc-swift-nio-transport"), .package(path: ".deps/swift-nio")]
+    : [.package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.9.2")]
 
 let package = Package(
     name: "Leyline",
@@ -34,21 +51,28 @@ let package = Package(
     dependencies: [
         .package(name: "LeylineProto", path: "../swift/LeylineProto"),
         .package(url: "https://github.com/grpc/grpc-swift-2.git", from: "2.4.3"),
-        .package(url: "https://github.com/grpc/grpc-swift-nio-transport.git", from: "2.9.2"),
         .package(url: "https://github.com/grpc/grpc-swift-protobuf.git", from: "2.4.1"),
         .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.38.1"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.6.0"),
         .package(url: "https://github.com/apple/swift-log.git", from: "1.6.0"),
-    ],
+    ] + transport,
     targets: [
         .target(
+            name: "CLeylineOS",
+            path: "Sources/CLeylineOS",
+            publicHeadersPath: "include",
+            linkerSettings: ["advapi32", "winmm", "ws2_32"].map { .linkedLibrary($0, .when(platforms: [.windows])) }
+        ),
+        .target(
             name: "CRTLSDR",
+            dependencies: ["CLeylineOS"],
             path: "Sources/CRTLSDR",
             publicHeadersPath: "include",
             linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]
         ),
         .target(
             name: "CHackRF",
+            dependencies: ["CLeylineOS"],
             path: "Sources/CHackRF",
             publicHeadersPath: "include",
             linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]
@@ -56,6 +80,7 @@ let package = Package(
         .target(
             name: "EngineCore",
             dependencies: [
+                "CLeylineOS",
                 "CRTLSDR",
                 "CHackRF",
                 .product(name: "Logging", package: "swift-log"),
@@ -65,6 +90,7 @@ let package = Package(
         .target(
             name: "LeylineServer",
             dependencies: [
+                "CLeylineOS",
                 "EngineCore",
                 .product(name: "LeylineProto", package: "LeylineProto"),
                 .product(name: "GRPCCore", package: "grpc-swift-2"),
@@ -93,6 +119,7 @@ let package = Package(
         .executableTarget(
             name: "leyline-fake-decoder",
             dependencies: [
+                "EngineCore",
                 .product(name: "LeylineProto", package: "LeylineProto"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
@@ -102,10 +129,19 @@ let package = Package(
         .executableTarget(
             name: "leyline-fake-worker",
             dependencies: [
+                "EngineCore",
                 .product(name: "LeylineProto", package: "LeylineProto"),
                 .product(name: "SwiftProtobuf", package: "swift-protobuf"),
             ],
             path: "Sources/FakeWorker"
+        ),
+        // Runs a shell script as a program on Windows, for the tests that stand one in for `ley`.
+        .executableTarget(
+            name: "leyline-fake-script",
+            path: "Sources/FakeScript",
+            // SwiftPM links Swift's start-up object into every Windows program, C ones too, and that
+            // object calls the runtime.
+            linkerSettings: [.linkedLibrary("swiftCore", .when(platforms: [.windows]))]
         ),
         // The S2 throughput harness (docs/decisions/S2-throughput.md).
         .executableTarget(

@@ -187,7 +187,8 @@ final class AutomationRadioTests: XCTestCase {
             create.mode = .nfm
             let mine = try await c.control.createChannel(create, metadata: testMetadata)
 
-            let fired = try await self.automation(c, made.automationID) { $0.firings >= 1 }
+            // The firing is counted before its actions run, and their result comes after.
+            let fired = try await self.automation(c, made.automationID) { $0.firings >= 1 && !$0.lastResult.summary.isEmpty }
             XCTAssertTrue(fired.lastResult.summary.contains("moved \(testClientID)'s channel to 146.400 MHz"), fired.lastResult.summary)
             XCTAssertEqual(fired.radio.listenChannelID, mine.channelID)
             let now = try await self.state(c)

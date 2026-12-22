@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/pkg/leyline"
 )
 
@@ -183,7 +184,7 @@ func (d *Daemon) Halt() {
 		d.Client = nil
 	}
 	if d.cmd != nil && d.cmd.Process != nil {
-		_ = d.cmd.Process.Signal(os.Interrupt)
+		_ = proc.Terminate(d.cmd.Process.Pid)
 		done := make(chan struct{})
 		go func() { _ = d.cmd.Wait(); close(done) }()
 		select {
@@ -250,7 +251,8 @@ func KeysInData(text, data, log string) error {
 		return fmt.Errorf("leylined never said where it keeps AI keys (%s); a test daemon must say a file in %s", log, data)
 	}
 	where, _, _ := strings.Cut(text[i+len(keysLine):], "\n")
-	if !strings.HasPrefix(where, data+string(filepath.Separator)) {
+	// leylined writes forward slashes on Windows too.
+	if !strings.HasPrefix(filepath.ToSlash(where), filepath.ToSlash(data)+"/") {
 		return fmt.Errorf("leylined keeps AI keys in %s, not in its data directory %s: a test daemon must never use the login keychain", where, data)
 	}
 	return nil

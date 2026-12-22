@@ -15,6 +15,8 @@ import Logging
 import Glibc
 #elseif canImport(Darwin)
 import Darwin
+#elseif os(Windows)
+import CLeylineOS
 #endif
 
 /// Unchecked Sendable: mutable state is read and written under `lock`; `storage` belongs to the reader thread.
@@ -183,6 +185,8 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
     private static func closeFD(_ fd: Int32) {
         #if canImport(Glibc)
         _ = Glibc.close(fd)
+        #elseif os(Windows)
+        leyos_socket_close(fd)
         #else
         _ = Darwin.close(fd)
         #endif
@@ -191,11 +195,57 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
     private static func shutdownFD(_ fd: Int32) {
         #if canImport(Glibc)
         _ = Glibc.shutdown(fd, Int32(SHUT_RDWR))
+        #elseif os(Windows)
+        leyos_socket_shutdown(fd)
         #else
         _ = Darwin.shutdown(fd, SHUT_RDWR)
         #endif
     }
 
+    /// `recv(2)`, again when a signal interrupts it. Hot path: no allocation.
+    private static func receive(_ fd: Int32, into base: UnsafeMutableRawPointer, count: Int) -> Int {
+        #if os(Windows)
+        return Int(leyos_socket_recv(fd, base, count))
+        #else
+        while true {
+            let n = recv(fd, base, count, 0)
+            if n < 0, errno == EINTR { continue }
+            return n
+        }
+        #endif
+    }
+
+    /// The error the last socket call on this thread left, and what the system says about one.
+    private static var socketError: Int32 {
+        #if os(Windows)
+        return Int32(truncatingIfNeeded: leyos_socket_error())
+        #else
+        return errno
+        #endif
+    }
+
+    private static func describe(_ error: Int32) -> String {
+        #if os(Windows)
+        var text = [CChar](repeating: 0, count: 512)
+        _ = leyos_error_text(UInt32(bitPattern: error), &text, text.count)
+        return String(cString: text)
+        #else
+        return String(cString: strerror(error))
+        #endif
+    }
+
+    #if os(Windows)
+    /// Resolves `host:port` and connects with a bounded wait. Returns a blocking socket whose reads
+    /// time out after `timeoutSeconds`. Throws DEVICE_IO.
+    static func connect(host: String, port: UInt16, timeoutSeconds: Int32) throws -> Int32 {
+        var reason = [CChar](repeating: 0, count: 512)
+        let fd = leyos_tcp_connect(host, port, timeoutSeconds, &reason, reason.count)
+        if fd >= 0 { return fd }
+        let why = String(cString: reason)
+        throw EngineError.deviceIO(why.hasPrefix("cannot resolve") ? why : "connect to \(host):\(port) failed: \(why)",
+                                   target: "\(host):\(port)")
+    }
+    #else
     private static func setNonBlocking(_ fd: Int32, _ on: Bool) {
         let flags = fcntl(fd, F_GETFL, 0)
         _ = fcntl(fd, F_SETFL, on ? flags | O_NONBLOCK : flags & ~O_NONBLOCK)
@@ -255,15 +305,15 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
         }
         throw EngineError.deviceIO("connect to \(target) failed: \(lastError)", target: target)
     }
+    #endif
 
     /// Reads exactly `count` bytes (blocking, subject to SO_RCVTIMEO). Returns false on EOF/timeout.
     private static func readFully(_ fd: Int32, into base: UnsafeMutableRawPointer, count: Int) -> Bool {
         var filled = 0
         while filled < count {
-            let n = recv(fd, base + filled, count - filled, 0)
-            if n > 0 { filled += n; continue }
-            if n < 0, errno == EINTR { continue }
-            return false
+            let n = receive(fd, into: base + filled, count: count - filled)
+            guard n > 0 else { return false }
+            filled += n
         }
         return true
     }
@@ -280,6 +330,8 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
             while sent < 5 {
                 #if os(Linux)
                 let n = send(fd, raw.baseAddress! + sent, 5 - sent, Int32(MSG_NOSIGNAL))
+                #elseif os(Windows)
+                let n = Int(leyos_socket_send(fd, raw.baseAddress! + sent, 5 - sent))
                 #else
                 let n = send(fd, raw.baseAddress! + sent, 5 - sent, 0)
                 #endif
@@ -289,7 +341,7 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
             }
             return true
         }
-        guard ok else { throw EngineError.deviceIO("rtl_tcp write failed: \(String(cString: strerror(errno)))", target: _descriptor.id.string) }
+        guard ok else { throw EngineError.deviceIO("rtl_tcp write failed: \(RTLTCPDevice.describe(RTLTCPDevice.socketError))", target: _descriptor.id.string) }
     }
 
     /// Blocking half of `open()`: connects and reads the 12-byte header, validating the magic.
@@ -484,11 +536,10 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
         var gen: UInt64 = 0
         var readErrno: Int32 = 0
         while true {
-            let n = recv(sock, base + filled, bytesPerBlock - filled, 0)
-            if n < 0, errno == EINTR { continue }
+            let n = RTLTCPDevice.receive(sock, into: base + filled, count: bytesPerBlock - filled)
             if n <= 0 {
                 // 0: peer closed (or our own shutdown); <0: timeout (EAGAIN) or a socket error.
-                readErrno = n < 0 ? errno : 0
+                readErrno = n < 0 ? RTLTCPDevice.socketError : 0
                 break
             }
             filled += n
@@ -509,7 +560,7 @@ package final class RTLTCPDevice: VirtualDevice, @unchecked Sendable {
         // Link loss (not a close()): drop the socket so open() can reconnect, then report it.
         // A deliberate exit leaves the socket to close(), which is waiting on `joined`.
         if linkLost(sock) {
-            RTLTCPDevice.logger.warning("rtl_tcp \(host):\(port) link lost (\(readErrno == 0 ? "peer closed" : String(cString: strerror(readErrno))))")
+            RTLTCPDevice.logger.warning("rtl_tcp \(host):\(port) link lost (\(readErrno == 0 ? "peer closed" : RTLTCPDevice.describe(readErrno)))")
         } else {
             joined.signal()
         }

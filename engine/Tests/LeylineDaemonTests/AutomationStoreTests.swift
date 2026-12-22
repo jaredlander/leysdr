@@ -4,6 +4,7 @@
 // docs/plans/automation.md, AU-2): each schedule kind, each limit, the file across a restart, the
 // queue of a wake that finds its conversation busy and the fold of the firings behind it.
 
+import TestSupport
 import EngineCore
 import Foundation
 @testable import LeylineServer
@@ -46,7 +47,7 @@ final class AutomationStoreTests: XCTestCase {
     }
 
     private func tempPath() throws -> String {
-        let dir = NSTemporaryDirectory() + "leyline-automations-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+        let dir = testTemporaryDirectory() + "leyline-automations-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(atPath: dir) }
         return dir + "/store/automations.json"

@@ -7,8 +7,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync"
 	"time"
@@ -131,7 +133,8 @@ func Dial(_ context.Context, socketPath string, opts ...Option) (*Client, error)
 		grpc.WithChainUnaryInterceptor(c.unaryInterceptor),
 		grpc.WithChainStreamInterceptor(c.streamInterceptor),
 	}, c.dialOpts...)
-	conn, err := grpc.NewClient("unix://"+socketPath, dialOpts...)
+	target, transport := socketTarget(runtime.GOOS, socketPath)
+	conn, err := grpc.NewClient(target, append(transport, dialOpts...)...)
 	if err != nil {
 		return nil, FromStatus(err)
 	}
@@ -148,6 +151,21 @@ func Dial(_ context.Context, socketPath string, opts ...Option) (*Client, error)
 	c.Notes = leylinev1.NewNotesClient(conn)
 	c.Automations = leylinev1.NewAutomationsClient(conn)
 	return c, nil
+}
+
+// socketTarget is the gRPC target for the socket at path, and what dialling it takes. gRPC parses a
+// target as a URL, which a Windows path (C:\Users\...) is not, so there the path goes through the
+// passthrough resolver to a dialer of our own, with the authority unix:// would have sent.
+func socketTarget(goos, path string) (string, []grpc.DialOption) {
+	if goos != "windows" {
+		return "unix://" + path, nil
+	}
+	return "passthrough:///leyline", []grpc.DialOption{
+		grpc.WithAuthority("localhost"),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return new(net.Dialer).DialContext(ctx, "unix", path)
+		}),
+	}
 }
 
 // ClientID returns the leyline-client-id this client sends.

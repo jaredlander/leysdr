@@ -166,7 +166,7 @@ func TestWatchSameCountyAgainstRealDaemon(t *testing.T) {
 	// miss is an empty file.
 	hit := filepath.Join(t.TempDir(), "hit.txt")
 	out, err := e.run("watch", "same", "--county", "20103",
-		"--notify=shell:printf %s\\\\n \"$LEYLINE_DEVICE_ID\" >> "+hit,
+		"--notify=shell:"+appendDeviceID(hit),
 		"--json", "--count", "1")
 	if err != nil {
 		t.Fatalf("ley watch same: %v\nstdout: %s", err, out)
@@ -202,7 +202,7 @@ func TestWatchSameCountyAgainstRealDaemon(t *testing.T) {
 	// A county the alert does not name: no record within a bounded wait, and no notifier fires.
 	miss := filepath.Join(t.TempDir(), "miss.txt")
 	ctxOut, _ := e.runFor(6*time.Second, "watch", "same", "--county", "48113",
-		"--notify=shell:printf hit >> "+miss, "--json", "--count", "1")
+		"--notify=shell:"+appendDeviceID(miss), "--json", "--count", "1")
 	if n := len(ndjson(t, ctxOut)); n != 0 {
 		t.Errorf("a non-matching county still delivered %d records: %s", n, ctxOut)
 	}

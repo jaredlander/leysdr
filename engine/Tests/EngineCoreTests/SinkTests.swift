@@ -39,7 +39,7 @@ final class SinkTests: XCTestCase {
     }
 
     func testSystemAudioFactory() {
-        #if canImport(AVFoundation)
+        #if canImport(AVFoundation) || os(Windows)
         // Real audio hardware may be absent on CI; only the error code contract is checked here.
         do { _ = try SinkFactory.systemAudio(rate: 48_000, volume: 0.5, deviceUID: nil) } catch let e as EngineError {
             XCTAssertTrue(["DEVICE_IO", "INVALID_ARGUMENT"].contains(e.code))

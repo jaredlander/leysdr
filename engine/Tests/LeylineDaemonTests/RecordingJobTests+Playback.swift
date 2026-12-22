@@ -75,6 +75,9 @@ extension RecordingJobTests {
             _ = try await c.control.stopPlayback(stop, metadata: testMetadata)
             let after = try await c.control.getState(Leyline_V1_GetStateRequest(), metadata: testMetadata)
             XCTAssertTrue(after.playbacks.isEmpty, "stopping takes it out of the daemon's state")
+            #elseif os(Windows)
+            // With an output device it plays, and a runner has none.
+            if let got { XCTAssertEqual(got.code, .unavailable, "a host with no audio device says so") }
             #else
             e = try XCTUnwrap(got)
             XCTAssertEqual(e.code, .unimplemented, "a host with no audio device says so")

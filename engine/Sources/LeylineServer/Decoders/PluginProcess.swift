@@ -14,11 +14,6 @@
 
 import EngineCore
 import Foundation
-#if canImport(Glibc)
-import Glibc
-#elseif canImport(Darwin)
-import Darwin
-#endif
 import LeylineProto
 import Logging
 import SwiftProtobuf
@@ -66,9 +61,8 @@ final class DelimitedReader {
             }
             var chunk = [UInt8](repeating: 0, count: 65536)
             let got = chunk.withUnsafeMutableBytes { raw -> Int in
-                read(fd, raw.baseAddress, 65536)
+                OSFile.read(fd, raw.baseAddress!, 65536)
             }
-            if got < 0 && errno == EINTR { continue }
             if got <= 0 { return false }
             pending.append(contentsOf: chunk[0..<got])
         }
@@ -119,27 +113,20 @@ func writeDelimited(_ message: any Message, to fd: Int32, deadlineSeconds: Doubl
     let deadline = ContinuousClock.now.advanced(by: .seconds(deadlineSeconds))
     while offset < out.count {
         let written = out.withUnsafeBytes { raw -> Int in
-            write(fd, raw.baseAddress!.advanced(by: offset), out.count - offset)
+            OSFile.write(fd, raw.baseAddress!.advanced(by: offset), out.count - offset)
         }
         if written > 0 { offset += written; continue }
-        if written < 0 && errno == EINTR { continue }
-        if written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) {
+        if written < 0 && OSFile.wouldBlock(errno) {
             if offset == 0 { return .droppedFull }
             // Mid-frame: wait for the reader to make room, but not for ever.
             if ContinuousClock.now >= deadline { throw PluginStalled() }
-            var pfd = pollfd(fd: fd, events: Int16(POLLOUT), revents: 0)
-            _ = poll(&pfd, 1, 50)
+            OSFile.waitForRoom(fd, milliseconds: 50)
             continue
         }
         throw EngineError(code: EngineError.Code.decoderFailed,
-                          message: "the plugin is not reading its input (\(String(cString: strerror(errno))))", target: "")
+                          message: "the plugin is not reading its input (\(OSFile.lastError))", target: "")
     }
     return .written
-}
-
-/// `write(2)`, under a name `PluginProcess` does not shadow with its own `write(_:)`.
-private func writeRaw(_ fd: Int32, _ bytes: UnsafeRawPointer, _ count: Int) -> Int {
-    write(fd, bytes, count)
 }
 
 /// The key a plugin's manifest names a provider for, read from the store now, for
@@ -175,10 +162,7 @@ final class PluginProcess: @unchecked Sendable {
     /// The write end of the plugin's stdin as a raw descriptor: nil before `start` and after
     /// `stop`. A write holds the lock for its duration, so `stop` cannot close the descriptor under
     /// a frame in flight, and `stop` empties it first, so a frame that arrives afterwards is a drop
-    /// rather than a call on the closed handle. The descriptor is cached because NSFileHandle
-    /// raises an Objective-C exception for `fileDescriptor` once it is closed, which Swift cannot
-    /// catch: the runner's drain asking for it a moment after cancel closed the pipe would take the
-    /// whole daemon down.
+    /// rather than a write to a closed descriptor, whose number may by then be another file's.
     private let writeFD = Mutex<Int32?>(nil)
     /// Set by `closeInput` before it takes the lock, so a patient write waiting for room gives up.
     private let closing = Atomic<Bool>(false)
@@ -208,7 +192,7 @@ final class PluginProcess: @unchecked Sendable {
     func start(descriptor: Leyline_V1_StreamDescriptor, credential: Leyline_V1_SetCredentialRequest? = nil) throws {
         let logger = log
         let secret = credential?.secret ?? ""
-        child.process.environment = Self.environment(sendingKey: credential != nil)
+        child.launch.environment = Self.environment(sendingKey: credential != nil)
         do {
             try child.run { logger.info("\(WorkerProcess.redacting(secret, in: $0))") }
         } catch {
@@ -220,9 +204,8 @@ final class PluginProcess: @unchecked Sendable {
         // The write end is non-blocking so a plugin that stops reading cannot wedge the runner's
         // drain task. The descriptor is small and read at once, so a drop there means the plugin is
         // not reading its input -- treat it as a failure to start.
-        let wfd = child.input.fileHandleForWriting.fileDescriptor
-        let flags = fcntl(wfd, F_GETFL, 0)
-        if flags >= 0 { _ = fcntl(wfd, F_SETFL, flags | O_NONBLOCK) }
+        let wfd = child.input
+        OSFile.setNonBlocking(wfd)
         writeFD.withLock { $0 = wfd }
         if let credential, try writeDelimited(credential, to: wfd, deadlineSeconds: 5) == .droppedFull {
             throw EngineError(code: EngineError.Code.decoderFailed,
@@ -273,7 +256,7 @@ final class PluginProcess: @unchecked Sendable {
         while offset < out.count {
             let attempt = writeFD.withLock { fd -> (fd: Int32, written: Int, error: Int32)? in
                 guard let fd, !closing.load(ordering: .acquiring) else { return nil }
-                let n = out.withUnsafeBytes { raw in writeRaw(fd, raw.baseAddress!.advanced(by: offset), out.count - offset) }
+                let n = out.withUnsafeBytes { raw in OSFile.write(fd, raw.baseAddress!.advanced(by: offset), out.count - offset) }
                 return (fd, n, n < 0 ? errno : 0)
             }
             guard let attempt else { throw inputClosed }
@@ -282,8 +265,7 @@ final class PluginProcess: @unchecked Sendable {
                 waitingForRoom.store(false, ordering: .releasing)
                 continue
             }
-            if attempt.error == EINTR { continue }
-            guard attempt.error == EAGAIN || attempt.error == EWOULDBLOCK else {
+            guard OSFile.wouldBlock(attempt.error) else {
                 throw EngineError(code: EngineError.Code.decoderFailed,
                                   message: "\(name) is not reading its input (\(String(cString: strerror(attempt.error))))",
                                   target: name)
@@ -292,8 +274,7 @@ final class PluginProcess: @unchecked Sendable {
             // The descriptor may be closed under the poll; that only ends the wait early, and the
             // next attempt finds it gone.
             waitingForRoom.store(true, ordering: .releasing)
-            var pfd = pollfd(fd: attempt.fd, events: Int16(POLLOUT), revents: 0)
-            _ = poll(&pfd, 1, 20)
+            OSFile.waitForRoom(attempt.fd, milliseconds: 20)
         }
     }
 
@@ -313,7 +294,7 @@ final class PluginProcess: @unchecked Sendable {
             fd = nil
             return was
         }
-        if open { try? child.input.fileHandleForWriting.close() }
+        if open { child.closeInput() }
     }
 
     /// The last line the plugin wrote on stderr before it exited, which is where a plugin says why
@@ -323,10 +304,9 @@ final class PluginProcess: @unchecked Sendable {
     }
 
     private func startReader() {
-        let outFD = child.output.fileHandleForReading.fileDescriptor
         let cont = recordsContinuation
-        Thread.detachNewThread {
-            let reader = DelimitedReader(fd: outFD)
+        Thread.detachNewThread { [child] in
+            let reader = DelimitedReader(fd: child.output)
             while let bytes = reader.next() {
                 guard let rec = try? Leyline_V1_DecodeRecord(serializedBytes: bytes) else { continue }
                 cont.yield(rec)

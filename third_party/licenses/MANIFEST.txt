@@ -8,6 +8,10 @@
 # app/Package.resolved after a resolve on macOS and absent after one on Linux, and is linked by
 # the Apache-2.0 app alone, so only permissive licences are allowed.
 #
+# Kind `nuget` is a package the Windows app (windows/) ships, and `runtime` is a language runtime the
+# Windows download carries. The Windows App SDK is Microsoft's own terms, which let an application
+# carry it on Windows; the app is a separate work from the GPL daemon it talks to.
+#
 # kind    name                                              licence               file
 system    librtlsdr                                         GPL-2.0-or-later      librtlsdr.txt
 system    libhackrf                                         BSD-3-Clause          libhackrf.txt
@@ -66,3 +70,16 @@ swift     swift-protobuf                                    Apache-2.0          
 swift     swift-service-lifecycle                           Apache-2.0            swift_swift-service-lifecycle.txt
 swift     swift-system                                      Apache-2.0            swift_swift-system.txt
 swift-macos sparkle                                         MIT,BSD-2-Clause,Zlib swift_sparkle.txt
+runtime   .NET                                              MIT                   dotnet-runtime.txt
+runtime   Swift                                             Apache-2.0            swift-runtime.txt
+nuget     Google.Protobuf                                   BSD-3-Clause          nuget_google.protobuf.txt
+nuget     Grpc.Core.Api                                     Apache-2.0            nuget_grpc-dotnet.txt
+nuget     Grpc.Net.Client                                   Apache-2.0            nuget_grpc-dotnet.txt
+nuget     Grpc.Net.Common                                   Apache-2.0            nuget_grpc-dotnet.txt
+nuget     Microsoft.Extensions.DependencyInjection.Abstractions MIT                   nuget_microsoft.extensions.txt
+nuget     Microsoft.Extensions.Logging.Abstractions         MIT                   nuget_microsoft.extensions.txt
+nuget     Microsoft.Web.WebView2                            BSD-3-Clause          nuget_microsoft.web.webview2.txt
+nuget     Microsoft.WindowsAppSDK.Base                      LicenseRef-Microsoft-WindowsAppSDK nuget_microsoft.windowsappsdk.txt
+nuget     Microsoft.WindowsAppSDK.Foundation                LicenseRef-Microsoft-WindowsAppSDK nuget_microsoft.windowsappsdk.txt
+nuget     Microsoft.WindowsAppSDK.InteractiveExperiences    LicenseRef-Microsoft-WindowsAppSDK nuget_microsoft.windowsappsdk.txt
+nuget     Microsoft.WindowsAppSDK.WinUI                     LicenseRef-Microsoft-WindowsAppSDK nuget_microsoft.windowsappsdk.txt

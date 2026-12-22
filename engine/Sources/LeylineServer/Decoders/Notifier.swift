@@ -7,6 +7,7 @@
 // is logged and swallowed: if a failed delivery could fail the job, a job with a trigger would be
 // less reliable than one without, and driver C needs the reverse.
 
+import EngineCore
 import Foundation
 import LeylineProto
 import Logging
@@ -76,44 +77,49 @@ struct Notifier: Sendable {
     // MARK: Shell hook
 
     private func shell(_ record: Leyline_V1_DecodeRecord, _ command: String) async {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", command]
         // The promoted fields in the environment, so a hook can branch without parsing the JSON.
         var env = ProcessInfo.processInfo.environment
         env["LEYLINE_PROTOCOL"] = record.protocol
         env["LEYLINE_DEVICE_ID"] = record.deviceID
         env["LEYLINE_KIND"] = record.kind
         env["LEYLINE_RECORD_ID"] = record.recordID
-        process.environment = env
-        let stdin = Pipe()
-        process.standardInput = stdin
+        #if os(Windows)
+        // cmd.exe reads its own quoting: /s strips the outer pair and takes the rest as it stands.
+        var launch = ProgramLaunch(executable: (env["SystemRoot"] ?? "C:\\Windows") + "\\System32\\cmd.exe")
+        launch.commandLine = "cmd.exe /d /s /c \"\(command)\""
+        #else
+        var launch = ProgramLaunch(executable: "/bin/sh", args: ["-c", command])
+        #endif
+        launch.environment = env
+        launch.sharesOutput = true
+        let (exits, exited) = AsyncStream<Int32>.makeStream()
+        let hook: ProgramHandle
         do {
-            try process.run()
+            hook = try ProgramHandle.start(launch) { status in
+                exited.yield(status)
+                exited.finish()
+            }
         } catch {
             log.warning("shell hook could not start (\(command)): \(error)")
             return
         }
-        // The record JSON on stdin, then close so the hook sees EOF and can finish. The throwing
-        // write, not the legacy `write(_:)`: a hook that ignores stdin closes the pipe, and EPIPE
-        // must be a caught error here, never the `try!` crash the deprecated call turns it into.
-        let json = recordJSON(record)
-        try? stdin.fileHandleForWriting.write(contentsOf: json)
-        try? stdin.fileHandleForWriting.close()
+        // The record JSON on stdin, then close so the hook sees EOF and can finish. A hook that
+        // ignores stdin closes the pipe, and the write's failure is nothing to report.
+        _ = recordJSON(record).withUnsafeBytes { OSFile.writeAll(hook.input, $0) }
+        hook.closeInput()
         // A bounded wait: reap the hook if it finishes soon, otherwise leave it to run detached
         // rather than parking this task on a command that never exits.
-        await withTaskGroup(of: Bool.self) { group in
-            group.addTask { process.waitUntilExit(); return true }
+        let status = await withTaskGroup(of: Int32?.self) { group in
+            group.addTask { for await status in exits { return status }; return nil }
             group.addTask {
                 try? await Task.sleep(nanoseconds: UInt64(Self.timeoutSeconds * 1e9))
-                return false
+                return nil
             }
-            let reaped = await group.next() ?? false
+            let first = await group.next() ?? nil
             group.cancelAll()
-            if reaped, process.terminationStatus != 0 {
-                log.warning("shell hook exited \(process.terminationStatus) for \(record.recordID)")
-            }
+            return first
         }
+        if let status, status != 0 { log.warning("shell hook exited \(status) for \(record.recordID)") }
     }
 
     // MARK: macOS user notification

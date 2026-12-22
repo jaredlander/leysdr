@@ -154,11 +154,18 @@ type Store struct {
 }
 
 // DefaultPath is where bookmarks live when LEYLINE_BOOKMARKS is unset: beside labels.json, in
-// ~/Library/Application Support/Leyline on macOS and $XDG_DATA_HOME (or ~/.local/share)
-// elsewhere. The app reads this path, so the two clients share one file by sharing this rule.
+// ~/Library/Application Support/Leyline on macOS, %LOCALAPPDATA%\Leyline on Windows and
+// $XDG_DATA_HOME (or ~/.local/share) elsewhere. The app reads this path, so the two clients share one file by sharing this rule.
 func DefaultPath(goos string, getenv func(string) (string, bool)) string {
 	if goos == "darwin" {
 		return filepath.Join(homeDir(), "Library", "Application Support", "Leyline", "bookmarks.json")
+	}
+	if goos == "windows" {
+		dir, _ := getenv("LOCALAPPDATA")
+		if dir == "" {
+			dir = filepath.Join(homeDir(), "AppData", "Local")
+		}
+		return filepath.Join(dir, "Leyline", "bookmarks.json")
 	}
 	if dir, ok := getenv("XDG_DATA_HOME"); ok && dir != "" {
 		return filepath.Join(dir, "leyline", "bookmarks.json")

@@ -3,6 +3,7 @@
 // The notes (jobs.proto, "Notes"; docs/plans/automation.md, AU-1): the name rules, the two caps,
 // an append that outlives the daemon, and the NOTE resource through Resources.
 
+import TestSupport
 import EngineCore
 import Foundation
 import GRPCCore
@@ -12,7 +13,7 @@ import XCTest
 
 final class NoteStoreTests: XCTestCase {
     private func tempDir() throws -> String {
-        let dir = NSTemporaryDirectory() + "leyline-notes-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
+        let dir = testTemporaryDirectory() + "leyline-notes-\(OSProcess.id)-\(UInt32.random(in: 0...UInt32.max))"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         return dir
     }
@@ -141,7 +142,7 @@ final class NoteStoreTests: XCTestCase {
             let got = try await c.resources.getResource(ref, metadata: testMetadata)
             XCTAssertEqual(got.kind, .note)
             let path = try await c.resources.resolveLocalPath(ref, metadata: testMetadata).path
-            XCTAssertEqual(path, c.dataPath + "/notes/gmrs-log.md")
+            XCTAssertEqual(path, OSProcess.nativePath(c.dataPath + "/notes/gmrs-log.md"))
             let deleted = try await c.resources.deleteResource(ref, metadata: testMetadata)
             XCTAssertEqual(deleted.uri, "ley://notes/gmrs-log.md")
             XCTAssertEqual(deleted.freedBytes, 4)
