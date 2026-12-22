@@ -186,6 +186,8 @@ jobs:
         run: |
           (cd go && go build -o bin/ ./cmd/...)
           go/bin/leyfix generate --out fixtures --duration 1
+          # A weather alert outlasts a second, so the set above leaves it out.
+          go/bin/leyfix generate --out fixtures --duration 2 --only same_alert
       - name: engine tests
         working-directory: engine
         run: swift test --skip-build --filter '^EngineCoreTests\.'

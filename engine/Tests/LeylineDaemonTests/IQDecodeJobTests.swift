@@ -595,7 +595,7 @@ final class IQDecodeJobTests: XCTestCase {
     /// in go/bin, and the test skips without it.
     func testIQStatReadsTheLevelOfAStoredIQRecording() async throws {
         let binary = URL(fileURLWithPath: fixturePath("")).deletingLastPathComponent()
-            .appendingPathComponent("go/bin/leydec-iqstat").path
+            .appendingPathComponent("go/bin/leydec-iqstat" + OSProcess.executableSuffix).path
         guard FileManager.default.isExecutableFile(atPath: binary) else {
             throw XCTSkip("\(binary) is not built; run make go")
         }
