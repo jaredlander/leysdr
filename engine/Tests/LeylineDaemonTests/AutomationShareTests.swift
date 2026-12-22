@@ -207,7 +207,7 @@ final class AutomationShareTests: XCTestCase {
             XCTAssertEqual(holding.radio.detail, "watching 146.300 MHz to 146.600 MHz on band_keyed.cf32")
             let centre = try await self.state(c).captures.first { $0.captureID == holding.radio.captureID }?.centerHz
             XCTAssertEqual(centre, 146_000_000)
-            let fired = try await self.automation(c, made.automationID) { $0.firings >= 1 }
+            let fired = try await self.automation(c, made.automationID) { $0.firings >= 1 && !$0.lastResult.summary.isEmpty }
             XCTAssertTrue(fired.lastResult.summary.contains("noted in file.md"), fired.lastResult.summary)
         }
     }

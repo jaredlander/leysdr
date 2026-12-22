@@ -17,11 +17,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"github.com/reflexive-labs/leysdr/go/internal/daemonrun"
+	"github.com/reflexive-labs/leysdr/go/internal/proc"
 	"github.com/reflexive-labs/leysdr/go/pkg/leyline"
 )
 
@@ -125,6 +125,7 @@ func (e *env) runFor(d time.Duration, args ...string) (string, error) {
 	cmd := exec.Command(e.ley, append([]string{"--socket", e.socket}, args...)...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	interruptible(cmd)
 	if err := cmd.Start(); err != nil {
 		e.t.Fatalf("start ley %v: %v", args, err)
 	}
@@ -134,7 +135,7 @@ func (e *env) runFor(d time.Duration, args ...string) (string, error) {
 	case err := <-done:
 		return stdout.String(), err
 	case <-time.After(d):
-		_ = cmd.Process.Signal(syscall.SIGINT)
+		_ = interrupt(cmd)
 		<-done
 		return stdout.String(), nil
 	}
@@ -255,11 +256,12 @@ func (e *env) startLive(args ...string) (stop func() error, out *liveOutput) {
 	cmd := exec.Command(e.ley, append([]string{"--socket", e.socket}, args...)...)
 	out = &liveOutput{}
 	cmd.Stdout, cmd.Stderr = &out.out, &out.errOut
+	interruptible(cmd)
 	if err := cmd.Start(); err != nil {
 		e.t.Fatalf("start ley %v: %v", args, err)
 	}
 	return func() error {
-		_ = cmd.Process.Signal(syscall.SIGINT)
+		_ = interrupt(cmd)
 		done := make(chan error, 1)
 		go func() { done <- cmd.Wait() }()
 		select {
@@ -459,8 +461,8 @@ func TestCLIAgainstRealDaemon(t *testing.T) {
 		t.Fatalf("play printed %d events and %d telemetry messages", events, meters)
 	}
 
-	// SIGTERM the daemon: clean exit, socket unlinked.
-	if err := daemon.Process.Signal(syscall.SIGTERM); err != nil {
+	// Ask the daemon to stop: clean exit, socket unlinked.
+	if err := proc.Terminate(daemon.Process.Pid); err != nil {
 		t.Fatal(err)
 	}
 	if err := daemon.Wait(); err != nil {

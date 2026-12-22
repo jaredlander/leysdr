@@ -76,7 +76,9 @@ final class AssistantServiceTests: XCTestCase {
         let root = c.dataPath + "/conversations"
         var out: [String: String] = [:]
         for case let name as String in FileManager.default.enumerator(atPath: root)?.allObjects ?? [] {
-            if let text = try? String(contentsOfFile: root + "/" + name, encoding: .utf8) { out[name] = text }
+            if let text = try? String(contentsOfFile: root + "/" + name, encoding: .utf8) {
+                out[name.replacingOccurrences(of: "\\", with: "/")] = text
+            }
         }
         return out
     }

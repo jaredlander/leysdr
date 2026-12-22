@@ -315,7 +315,10 @@ func builtProgram(_ name: String) -> String {
 func writeShellScript(_ text: String, to path: String) throws -> String {
     #if os(Windows)
     try text.write(toFile: path + ".sh", atomically: true, encoding: .utf8)
-    try FileManager.default.copyItem(atPath: builtProgram("leyline-fake-script"), toPath: path + ".exe")
+    // A test that starts its daemon again writes the script again, and the program does not change.
+    if !FileManager.default.fileExists(atPath: path + ".exe") {
+        try FileManager.default.copyItem(atPath: builtProgram("leyline-fake-script"), toPath: path + ".exe")
+    }
     return path + ".exe"
     #else
     try text.write(toFile: path, atomically: true, encoding: .utf8)

@@ -120,11 +120,12 @@ final class WorkerProcessTests: XCTestCase {
             try? FileManager.default.removeItem(atPath: onPath)
         }
         try writeScriptedLey(in: onPath, "exit 0")
+        let ley = "/ley" + OSProcess.executableSuffix
         let locator = ProgramLocator(directories: [beside], searchPath: [onPath])
-        XCTAssertEqual(locator.find("ley"), onPath + "/ley")
+        XCTAssertEqual(locator.find("ley"), onPath + ley)
         try writeScriptedLey(in: beside, "exit 0")
-        XCTAssertEqual(locator.find("ley"), beside + "/ley")
-        XCTAssertEqual(locator.find("ley", explicit: onPath + "/ley"), onPath + "/ley", "an explicit path wins")
+        XCTAssertEqual(locator.find("ley"), beside + ley)
+        XCTAssertEqual(locator.find("ley", explicit: onPath + "/ley"), onPath + ley, "an explicit path wins")
         XCTAssertNil(locator.find("ley", explicit: onPath + "/missing"), "a wrong explicit path does not fall back")
     }
 }

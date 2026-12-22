@@ -102,8 +102,8 @@ extension DaemonTests {
                     XCTAssertEqual(ev?.sink.systemAudio.volume, expected, "\(label): event volume")
                 } catch {
                     let code = errorCode(error).code
-                    #if canImport(AVFoundation)
-                    XCTAssertEqual(code, "DEVICE_IO", "\(label): headless runner may fail AVAudioEngine.start; got \(code)")
+                    #if canImport(AVFoundation) || os(Windows)
+                    XCTAssertEqual(code, "DEVICE_IO", "\(label): headless runner may have no audio device; got \(code)")
                     #else
                     XCTAssertEqual(code, "PLATFORM_UNSUPPORTED", "\(label): got \(code)")
                     #endif

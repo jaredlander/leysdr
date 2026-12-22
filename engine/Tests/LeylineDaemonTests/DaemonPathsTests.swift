@@ -10,12 +10,17 @@ import XCTest
 
 final class DaemonPathsTests: XCTestCase {
     /// The decoders an app bundle carries are searched last, so a plugin the user installed in a
-    /// configured or default directory shadows the bundled one.
+    /// configured or default directory shadows the bundled one. Windows has no bundle: they lie
+    /// beside leylined.exe.
     func testBundledDecodersAreSearchedAfterTheConfiguredAndDefaultDirectories() {
         let path = decoderSearchPath(configured: ["/configured"],
                                      executablePath: "/Applications/Leyline.app/Contents/Helpers/leylined")
         XCTAssertEqual(path.first, "/configured")
+        #if os(Windows)
+        XCTAssertEqual(path.last, "/Applications/Leyline.app/Contents/Helpers/decoders")
+        #else
         XCTAssertEqual(path.last, "/Applications/Leyline.app/Contents/Resources/decoders")
+        #endif
         guard let defaultIndex = path.firstIndex(of: defaultDecodersPath()) else {
             return XCTFail("the default decoders directory is missing from \(path)")
         }
@@ -28,21 +33,26 @@ final class DaemonPathsTests: XCTestCase {
     }
 
     /// The bundle's layout: the manifest in `Contents/Resources/decoders/<name>/`, its bare
-    /// executable name beside `leylined` in `Contents/Helpers`, which holds code only.
+    /// executable name beside `leylined` in `Contents/Helpers`, which holds code only. On Windows
+    /// the manifests are in the same directory as the programs.
     func testRegistryRunsABundledPluginFromTheHelpersDirectory() throws {
         let contents = try makeTempDir("contents")
         defer { try? FileManager.default.removeItem(atPath: contents) }
         let helpers = contents + "/Helpers"
+        #if os(Windows)
+        let decoders = helpers + "/decoders"
+        #else
+        let decoders = contents + "/Resources/decoders"
+        #endif
         try FileManager.default.createDirectory(atPath: helpers, withIntermediateDirectories: true)
         let program = helpers + "/leydec-bundled" + OSProcess.executableSuffix
         try FileManager.default.copyItem(atPath: fakeDecoderPath(), toPath: program)
         let path = decoderSearchPath(configured: [], executablePath: helpers + "/leylined")
-        try FileManager.default.createDirectory(atPath: contents + "/Resources/decoders",
-                                                withIntermediateDirectories: true)
-        try writeFakePlugin(in: contents + "/Resources/decoders", name: "bundled-only",
+        try FileManager.default.createDirectory(atPath: decoders, withIntermediateDirectories: true)
+        try writeFakePlugin(in: decoders, name: "bundled-only",
                             executable: "leydec-bundled")
         let found = DecoderRegistry(searchPath: path, programDirectories: [helpers]).find("bundled-only")
-        XCTAssertEqual(found?.directory, contents + "/Resources/decoders/bundled-only")
+        XCTAssertEqual(found?.directory, decoders + "/bundled-only")
         XCTAssertEqual(found?.executablePath, program)
         XCTAssertNil(DecoderRegistry(searchPath: path, programDirectories: []).find("bundled-only"),
                      "without the program directory the bare name resolves nowhere")
@@ -53,8 +63,13 @@ final class DaemonPathsTests: XCTestCase {
     func testCurrentExecutablePathIsResolved() throws {
         let path = try XCTUnwrap(currentExecutablePath())
         XCTAssertTrue(OSProcess.isAbsolute(path), path)
+        #if os(Windows)
+        // Windows goes by the file name's ending, and a test program's is .xctest.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path), path)
+        #else
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: path), path)
-        XCTAssertEqual(URL(fileURLWithPath: path).resolvingSymlinksInPath().path, path)
+        #endif
+        XCTAssertEqual(URL(fileURLWithPath: path).resolvingSymlinksInPath().path, path.replacingOccurrences(of: "\\", with: "/"))
     }
 
     func testOnlyALeadingTildeSlashIsTheHomeDirectory() {

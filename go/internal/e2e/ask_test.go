@@ -11,11 +11,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -545,6 +543,7 @@ func checkAskReceivedText(t *testing.T, r *askRig) {
 func checkAskStopTurn(t *testing.T, r *askRig) {
 	r.setScript(`{"sleep_ms":5000,"text":"slow"}`)
 	cmd := exec.Command(r.ley, "--socket", r.socket, "ask", "slow")
+	interruptible(cmd)
 	var out, errOut syncBuffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	started := time.Now()
@@ -574,7 +573,7 @@ func checkAskStopTurn(t *testing.T, r *askRig) {
 
 	time.Sleep(time.Until(started.Add(500 * time.Millisecond)))
 	interrupted := time.Now()
-	_ = cmd.Process.Signal(syscall.SIGINT)
+	_ = interrupt(cmd)
 	select {
 	case err := <-done:
 		if err != nil {
@@ -629,49 +628,6 @@ func checkWorkersHoldNoKey(t *testing.T, convID string) {
 // workerProcess is one running `ley worker assistant`: its arguments and environment, each
 // joined by spaces.
 type workerProcess struct{ pid, cmdline, environ string }
-
-// workerProcesses lists the running `ley worker assistant --conversation` processes: from
-// /proc on Linux, and on macOS from `ps -E`, which prints a process's environment after its
-// arguments, so there both strings are that one line.
-func workerProcesses(t *testing.T) []workerProcess {
-	t.Helper()
-	const marker = "worker assistant --conversation "
-	var out []workerProcess
-	if runtime.GOOS == "darwin" {
-		b, err := exec.Command("ps", "-axww", "-E", "-o", "pid=,command=").Output()
-		if err != nil {
-			t.Fatalf("ps -E: %v", err)
-		}
-		for _, line := range strings.Split(string(b), "\n") {
-			pid, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
-			if strings.Contains(rest, marker) {
-				out = append(out, workerProcess{pid: pid, cmdline: rest, environ: rest})
-			}
-		}
-		return out
-	}
-	procs, _ := filepath.Glob("/proc/[0-9]*/cmdline")
-	for _, p := range procs {
-		cmdline, err := os.ReadFile(p)
-		if err != nil {
-			continue
-		}
-		args := strings.ReplaceAll(string(cmdline), "\x00", " ")
-		if !strings.Contains(args, marker) {
-			continue
-		}
-		environ, err := os.ReadFile(filepath.Join(filepath.Dir(p), "environ"))
-		if err != nil {
-			t.Errorf("read the environment of %s: %v", filepath.Dir(p), err)
-			continue
-		}
-		out = append(out, workerProcess{
-			pid: filepath.Base(filepath.Dir(p)), cmdline: args,
-			environ: strings.ReplaceAll(string(environ), "\x00", " "),
-		})
-	}
-	return out
-}
 
 // The worker on the real Messages client: a provider that refuses the request fails the
 // conversation with the code that says why, and ley ask exits 1 with it.
@@ -776,9 +732,7 @@ func TestAskConversationSurvivesARestart(t *testing.T) {
 
 	dir := filepath.Join(r.data, "conversations", id)
 	for _, f := range []string{"conversation.json", "transcript.jsonl"} {
-		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.Mode().Perm() != 0o600 {
-			t.Errorf("%s: %v %v", f, fi, err)
-		}
+		checkMode(t, filepath.Join(dir, f), 0o600)
 	}
 	if _, errOut := r.mustLey("", "ask", "--delete", id, "--yes"); !strings.Contains(errOut, "Deleted "+id) {
 		t.Errorf("ley ask --delete said %q", errOut)
